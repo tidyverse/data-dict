@@ -357,7 +357,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 /* the index's name cell is text, not a flex row, so the gap is its own */
 .tlist .name .todo-flag { margin-left: 5px; vertical-align: -2px; }
 
-#tip .tip-label { font-style: italic; }
+#tip .tip-label { color: var(--ink-soft); }
 #tip .gt-term { font-weight: 700; }
 
 /* A `todo`, whether it is the whole tooltip (hovering the flag) or a note

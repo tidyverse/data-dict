@@ -458,6 +458,39 @@ mod tests {
         }
     }
 
+    /// Every page is self-contained: the fonts are embedded as data URLs, and the
+    /// theme script that follows an embedding page's theme is in the head.
+    #[test]
+    fn every_page_embeds_the_fonts_and_the_theme_script() {
+        for page in PAGES {
+            let built = build(&Assets::Embedded, page, false);
+            for needle in [
+                "@font-face",
+                "font/woff2;base64,",
+                "localStorage.getItem(\"dd-theme\")",
+                "window.parent.document.documentElement",
+            ] {
+                assert!(
+                    built.contains(needle),
+                    "{needle} is missing from {}",
+                    page.file
+                );
+            }
+        }
+    }
+
+    /// An empty part would leave its marker's place blank without any marker
+    /// failing, so no part of either page, or the page itself, is empty.
+    #[test]
+    fn no_part_of_a_page_is_empty() {
+        for page in PAGES {
+            assert!(!page.embedded.trim().is_empty(), "{} is empty", page.file);
+            for file in page.parts {
+                assert!(!part(file).1.trim().is_empty(), "{file} is empty");
+            }
+        }
+    }
+
     #[test]
     fn live_client_is_added_only_when_live() {
         let embedded = Assets::Embedded;

@@ -1,9 +1,15 @@
 /* Open Sans and Source Code Pro, Latin subset, embedded so a rendered page is
    one file that looks the same offline. Each is one variable WOFF2 file: Open
    Sans covers weights 300-700 and Source Code Pro 400-700. The page uses only
-   300, 400 and 700. Both fonts are licensed under the SIL Open Font License
-   1.1; see OFL.txt in this directory. The stacks in app.css fall back to system
-   fonts for glyphs outside the Latin subset. */
+   300, 400 and 700. The stacks in app.css fall back to system fonts for glyphs
+   outside the Latin subset.
+
+   Open Sans: Copyright 2020 The Open Sans Project Authors
+   (https://github.com/googlefonts/opensans)
+   Source Code Pro: © 2010 - 2020 Adobe Systems Incorporated
+   (http://www.adobe.com/), with Reserved Font Name 'Source'.
+   Both are licensed under the SIL Open Font License 1.1
+   (https://openfontlicense.org); the full text is OFL.txt in this directory. */
 @font-face {
   font-family: "Open Sans";
   font-style: normal;

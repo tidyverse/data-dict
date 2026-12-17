@@ -38,7 +38,6 @@
   --accent1: light-dark(#447099, #a1b7cb);
   --accent1-hover: light-dark(#3276b5, #ffffff);
   --accent1-solid: #447099;
-  --accent1-solid-hover: #3276b5;
   --accent1-fill: light-dark(#e5f0fc, #335472); /* a badge: --ink on it */
   --link: var(--accent1);
   --link-hover: var(--accent1-hover);

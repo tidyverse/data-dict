@@ -106,7 +106,7 @@ a.step-link { color: inherit; }
 .verdict-square {
   display: inline-block;
   width: 0.57em; height: 0.57em;
-  border-radius: 0.15em;
+  border-radius: var(--radius-sm);
   margin-right: 0.45em;
   flex: none;
 }

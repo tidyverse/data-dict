@@ -67,8 +67,7 @@ function effectiveTheme() {
 function ThemeToggle() {
   const [dark, setDark] = useState(effectiveTheme() === "dark");
   useEffect(() => {
-    // the system changing matters while following it; the attribute changing
-    // matters when an embedding page sets the theme (see theme-init.js)
+    // an embedding page changes the theme through the attribute (theme-init.js)
     const follow = () => setDark(effectiveTheme() === "dark");
     systemDark.addEventListener("change", follow);
     const attr = new MutationObserver(follow);
