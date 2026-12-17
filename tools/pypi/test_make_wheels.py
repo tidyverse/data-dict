@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import stat
 import struct
 import tarfile
 import tempfile
@@ -175,10 +176,14 @@ class TestBuildWheel(unittest.TestCase):
     def test_binary_is_executable(self):
         with zipfile.ZipFile(self.build("x86_64-apple-darwin")) as zf:
             info = zf.getinfo("data_dict_yaml-0.1.0.data/scripts/data-dict")
-            self.assertEqual(info.external_attr >> 16, 0o755)
+            mode = info.external_attr >> 16
+            self.assertTrue(stat.S_ISREG(mode))
+            self.assertEqual(stat.S_IMODE(mode), 0o755)
             self.assertEqual(info.create_system, 3)
             metadata = zf.getinfo("data_dict_yaml-0.1.0.dist-info/METADATA")
-            self.assertEqual(metadata.external_attr >> 16, 0o644)
+            mode = metadata.external_attr >> 16
+            self.assertTrue(stat.S_ISREG(mode))
+            self.assertEqual(stat.S_IMODE(mode), 0o644)
 
     def test_record_hashes_match_the_payload(self):
         with zipfile.ZipFile(self.build("x86_64-apple-darwin")) as zf:
