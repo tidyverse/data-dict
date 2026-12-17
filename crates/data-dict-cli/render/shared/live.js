@@ -11,27 +11,27 @@
     #${PANEL} {
       position: fixed; left: 14px; bottom: 14px; z-index: 2000;
       max-width: min(760px, calc(100vw - 28px)); max-height: 42vh; overflow: auto;
-      background: var(--surface-3, #fff); color: var(--ink, #1c2430);
-      border: 1px solid var(--line, #dfdcd5); border-left: 3px solid var(--edge);
-      border-radius: 8px; padding: 10px 14px 12px;
-      box-shadow: 0 10px 30px var(--shadow-far, rgba(0,0,0,.25));
+      background: var(--surface-3, #fff); color: var(--ink, #404041);
+      border: 1px solid var(--line, #d0dbe5); border-left: 3px solid var(--edge);
+      border-radius: var(--radius-md, 8px); padding: 10px 14px 12px;
+      box-shadow: var(--shadow-pop, 0 4px 14px rgba(23,33,43,.12));
       font-size: 12px;
     }
-    #${PANEL}.err { --edge: var(--fail, #d80d0d); }
-    #${PANEL}.warn { --edge: var(--warn, #9d5d00); }
-    #${PANEL}.off { --edge: var(--ink-faint, #98a2b0); }
+    #${PANEL}.err { --edge: var(--fail, #a62103); }
+    #${PANEL}.warn { --edge: var(--ink, #404041); }
+    #${PANEL}.off { --edge: var(--ink-faint, #717171); }
     #${PANEL} .hd {
       display: flex; align-items: center; gap: 8px;
-      font-weight: 650; color: var(--edge);
+      font-weight: 700; color: var(--edge);
     }
     #${PANEL} .hd button {
       margin-left: auto; border: none; background: transparent; cursor: pointer;
-      color: var(--ink-soft, #5b6675); font-size: 17px; line-height: 1; padding: 0 2px;
+      color: var(--ink-soft, #717171); font-size: 17px; line-height: 1; padding: 0 2px;
     }
     #${PANEL} pre {
       margin: 8px 0 0; white-space: pre-wrap;
-      font-family: ui-monospace, Menlo, Consolas, monospace;
-      font-size: 11.5px; line-height: 1.45; color: var(--ink, #1c2430);
+      font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+      font-size: 11.5px; line-height: 1.45; color: var(--ink, #404041);
     }`;
   document.head.append(style);
 

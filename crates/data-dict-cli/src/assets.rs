@@ -18,6 +18,16 @@ use std::path::{Path, PathBuf};
 /// written in (relative to `render/`), and the copy compiled into this binary.
 const PARTS: &[(&str, &str, &str)] = &[
     (
+        "{{FONTS_CSS}}",
+        "shared/fonts.css",
+        include_str!("../render/shared/fonts.css"),
+    ),
+    (
+        "{{THEME_INIT_JS}}",
+        "shared/theme-init.js",
+        include_str!("../render/shared/theme-init.js"),
+    ),
+    (
         "{{APP_CSS}}",
         "shared/app.css",
         include_str!("../render/shared/app.css"),
@@ -169,6 +179,8 @@ const DICT_PAGE: Page = Page {
     file: "dict/index.html",
     embedded: include_str!("../render/dict/index.html"),
     parts: &[
+        "shared/theme-init.js",
+        "shared/fonts.css",
         "shared/app.css",
         "dict/diagram.css",
         "shared/tables.css",
@@ -196,6 +208,8 @@ const REPORT_PAGE: Page = Page {
     file: "report/report.html",
     embedded: include_str!("../render/report/report.html"),
     parts: &[
+        "shared/theme-init.js",
+        "shared/fonts.css",
         "shared/app.css",
         "shared/tables.css",
         "report/report.css",
@@ -499,6 +513,7 @@ mod tests {
         assert_eq!(
             dir.css_files(&LivePage::Dict),
             [
+                "shared/fonts.css",
                 "shared/app.css",
                 "dict/diagram.css",
                 "shared/tables.css",
@@ -513,10 +528,15 @@ mod tests {
                 level: data_dict::Level::Data,
                 table: None,
             }),
-            ["shared/app.css", "shared/tables.css", "report/report.css"]
-                .iter()
-                .map(|file| PathBuf::from("x").join(file))
-                .collect::<Vec<_>>()
+            [
+                "shared/fonts.css",
+                "shared/app.css",
+                "shared/tables.css",
+                "report/report.css",
+            ]
+            .iter()
+            .map(|file| PathBuf::from("x").join(file))
+            .collect::<Vec<_>>()
         );
         assert!(Assets::Embedded.css_files(&LivePage::Dict).is_empty());
     }

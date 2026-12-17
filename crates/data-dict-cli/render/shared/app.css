@@ -1,119 +1,87 @@
-/* The page shell and the one palette both apps share. Each colour is defined
-   once: `light-dark()` picks by the scheme in use, and the two rules below
-   force a scheme when the reader asks for one, so there is no second palette
-   to keep in step. */
+/* The page shell and the one palette both apps share, set in the Posit brand:
+   Posit Blue and Posit Gray on white, and the brand's dark-section blues in
+   dark mode. Each colour is defined once: `light-dark()` picks by the scheme
+   in use, and the two rules below force a scheme when the reader asks for one,
+   so there is no second palette to keep in step. The fonts are embedded by
+   fonts.css, which comes first. */
 :root {
   color-scheme: light dark;
 
-  /* ---- neutrals -------------------------------------------------------------
-     Three ladders, rung-numbered from recessed to raised. Surfaces climb from
-     the page to the float: a thing sits on the rung below its own. Ink fades
-     from the text to the whispers. Lines come in two strengths. A new neutral
-     belongs on one of these ladders, not in a component's own variable. */
-  /* Every surface is the base mixed with the ink. In light mode a higher rung
-     holds less ink (closer to white); in dark mode it holds more (closer to
-     the light ink) — so elevation reads the same way in both schemes, and one
-     base and one ink tune the whole ladder. */
-  --surface-base: light-dark(#ffffff, #0e1216);
-  --surface-0: light-dark( /* the page */
-    color-mix(in oklab, var(--ink) 6%, var(--surface-base)),
-    color-mix(in oklab, var(--ink) 3%, var(--surface-base)));
-  --surface-1: light-dark( /* panels and cards */
-    color-mix(in oklab, var(--ink) 2.5%, var(--surface-base)),
-    color-mix(in oklab, var(--ink) 6%, var(--surface-base)));
-  --surface-2: light-dark( /* table cells, wells */
-    color-mix(in oklab, var(--ink) 1%, var(--surface-base)),
-    color-mix(in oklab, var(--ink) 9%, var(--surface-base)));
-  --surface-3: light-dark( /* tooltip, search results, controls */
-    var(--surface-base),
-    color-mix(in oklab, var(--ink) 12%, var(--surface-base)));
+  /* ---- surfaces -------------------------------------------------------------
+     Light: white page and cards, with the brand's off-white for what recedes
+     (table heads, the diagram board). Dark: the brand's dark-section blues,
+     page darkest and cards one step up. */
+  --surface-0: light-dark(#ffffff, #111c26); /* the page */
+  --surface-1: light-dark(#ffffff, #22384c); /* panels and cards */
+  --surface-2: light-dark(#ffffff, #22384c); /* table cells */
+  --surface-3: light-dark(#ffffff, #22384c); /* tooltip, search results, controls */
+  --surface-subtle: light-dark(#f3f6f8, #1a2a39); /* table heads, code, the board */
+  --hover: light-dark(#e5f0fc, #335472);      /* a pointed-at nav item or button */
+  --row-hover: light-dark(#f9fafc, #2a465f);  /* a pointed-at table row */
 
-  --ink: light-dark(#1c2430, #e3e6ea);
-  --ink-soft: light-dark(#5b6675, #a3acb7);
-  --ink-faint: light-dark(#66707e, #8d97a2);
-  --ink-inverse: light-dark(#ffffff, #14142c); /* text on an accent1 fill */
+  /* ---- ink ------------------------------------------------------------------
+     Muted text is for captions on --surface-1 and the page only. It misses 4.5:1
+     on --hover, so a hovered item switches to --ink. */
+  --ink: light-dark(#404041, #ffffff);
+  --ink-soft: light-dark(#717171, #a1b7cb);
+  --ink-faint: var(--ink-soft);
+  --ink-inverse: #ffffff; /* text on --accent1-solid */
 
-  --line: light-dark(#d6d0c4, #333b44); /* card borders, strong separators */
-  --line-soft: light-dark(#e4e0d7, #2a3138); /* in-table separators */
+  --line: light-dark(#d0dbe5, #335472);       /* card borders, strong separators */
+  --line-soft: light-dark(#e2e8ee, #2a465f);  /* in-table separators */
+  --line-strong: light-dark(#a1b7cb, #447099); /* decorative rules */
+  --input-border: #7394b2; /* 3:1 against the surface */
 
-  /* ---- accents ------------------------------------------------------------
-     Solarized's eight. Everything coloured on the page is one of them as it
-     stands, or one of them mixed by one of four amounts and nothing in between:
+  /* ---- accent -----------------------------------------------------------------
+     Posit Blue. --accent1 is the text and outline colour (links, labels);
+     --accent1-solid is a fill that carries white text. */
+  --accent1: light-dark(#447099, #a1b7cb);
+  --accent1-hover: light-dark(#3276b5, #ffffff);
+  --accent1-solid: #447099;
+  --accent1-solid-hover: #3276b5;
+  --accent1-fill: light-dark(#e5f0fc, #335472); /* a badge: --ink on it */
+  --link: var(--accent1);
+  --link-hover: var(--accent1-hover);
+  --focus: light-dark(#3276b5, #a1b7cb);       /* 3:1 or better on every surface */
 
-       80%  towards black or white — a colour that has to carry text
-       40%  towards the surface    — a fill you are meant to notice
-       20%  towards the surface    — an ordinary fill
-       10%  towards the surface    — a fill that is on all the time
+  /* ---- verdicts -----------------------------------------------------------
+     Text is --ink on a tinted fill, or red on its fill. Marks (a square, a bar)
+     take the strong hue. Yellow is a mark and a fill only, never text. */
+  --warn: var(--ink);
+  --warn-fill: light-dark(#efdeb9, #595a3a);
+  --warn-mark: #e7b10a;
+  --ok-fill: light-dark(#dbe6d3, #3e5a4d);
+  --ok-mark: light-dark(#55733a, #72994e);
+  --fail: light-dark(#a62103, #f9a395);
+  --fail-fill: light-dark(#fbece6, #543a37);
+  --fail-mark: light-dark(#d44000, #f9a395);
+  --accent1-wash: light-dark(#f3f6f8, #1a2a39); /* a row that takes part in a relationship */
 
-     Marks that aren't text and aren't a fill — a histogram bar, a border — take
-     the Solarized value untouched. Holding to those four is what keeps a
-     palette this size from drifting into forty near-identical shades. */
-  --yellow: #b58900;
-  --orange: #cb4b16;
-  --red: #dc322f;
-  --magenta: #d33682;
-  --violet: #6c71c4;
-  --blue: #268bd2;
-  --cyan: #2aa198;
-  --green: #859900;
+  --shadow-tint: light-dark(rgba(33, 61, 79, 0.08), rgba(0, 0, 0, 0.35));
+  --shadow-card: 0 2px 16px var(--shadow-tint); /* the brand's card shadow */
+  --shadow-pop: 0 4px 14px light-dark(rgba(23, 33, 43, 0.12), rgba(0, 0, 0, 0.5));
 
-  --accent1-hue: var(--blue); /* title, key badges, headings, links, focus, bars */
+  --code-bg: var(--surface-subtle);
+  --code-border: var(--line);
 
-  --accent1: light-dark(
-    color-mix(in oklab, var(--accent1-hue) 80%, black),
-    color-mix(in oklab, var(--accent1-hue) 80%, white));
-  --accent1-fill: light-dark(
-    color-mix(in oklab, var(--accent1-hue) 20%, white),
-    color-mix(in oklab, var(--accent1-hue) 20%, var(--surface-0)));
-  /* a caveat rather than a fact, which is what the palette's yellow is for and
-     what its three tenants have in common: an unresolved todo, a restricted
-     column, and a validation warning */
-  --warn: light-dark(
-    color-mix(in oklab, var(--yellow) 80%, black),
-    color-mix(in oklab, var(--yellow) 80%, white));
-  --warn-fill: light-dark(
-    color-mix(in oklab, var(--yellow) 20%, white),
-    color-mix(in oklab, var(--yellow) 20%, var(--surface-0)));
-  /* a verdict: green passed, red failed. Only the validation report has
-     verdicts to report, so only it uses these. */
-  --ok: light-dark(
-    color-mix(in oklab, var(--green) 80%, black),
-    color-mix(in oklab, var(--green) 80%, white));
-  --ok-fill: light-dark(
-    color-mix(in oklab, var(--green) 20%, white),
-    color-mix(in oklab, var(--green) 20%, var(--surface-0)));
-  --fail: light-dark(
-    color-mix(in oklab, var(--red) 80%, black),
-    color-mix(in oklab, var(--red) 80%, white));
-  --fail-fill: light-dark(
-    #f6e1d9,
-    color-mix(in oklab, var(--red) 20%, var(--surface-0)));
-  /* every row that takes part in a relationship wears this, so it is the
-     quietest step on the ladder */
-  --accent1-wash: light-dark(
-    color-mix(in oklab, var(--accent1-hue) 10%, white),
-    color-mix(in oklab, var(--accent1-hue) 10%, var(--surface-0)));
-  --shadow-far: light-dark(rgba(28, 36, 48, 0.25), rgba(0, 0, 0, 0.5));
-  --shadow-lift: light-dark(rgba(28, 36, 48, 0.45), rgba(0, 0, 0, 0.7));
-
-  /* the pages' shared vocabulary, mapped onto the same palette */
-  --chip: light-dark(#e9ecf2, #21262d);
-  --link: var(--accent1); /* a link is the accent doing its plainest job */
-  /* a bar is a mark rather than text or a fill, so it takes the raw value */
-  --fail-mark: var(--red);
-
-  /* The two faces everything on the page wears: sans for prose, mono for
-     names, values, and micro-labels. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* The two faces everything on the page wears: Open Sans for prose, Source
+     Code Pro for names, values and uppercase labels. Weights are 300, 400 and
+     700 only. */
+  --font-sans: "Open Sans", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --tracking-label: 0.08em;
 
   /* Type scale, in rem so the whole page follows the browser's font-size
      setting. Pixel comments assume the 16px default. */
-  --text-sm: 0.875rem;   /* 14px — the smallest size used anywhere */
-  --text-base: 1rem;     /* 16px */
-  --text-lg: 1.125rem;   /* 18px */
-  --text-xl: 1.5rem;     /* 24px */
-  --text-2xl: 2rem;      /* 32px */
+  --text-xs: 0.75rem;    /* 12px — captions */
+  --text-sm: 0.875rem;   /* 14px — the default for interface text */
+  --text-base: 1rem;     /* 16px — descriptions */
+  --text-lg: 1.25rem;    /* 20px — section titles */
+  --text-xl: 1.5rem;     /* 24px — the page title */
+
+  --radius-sm: 4px;      /* buttons, inputs, tags */
+  --radius-md: 8px;      /* popovers */
+  --radius-lg: 12px;     /* cards */
 
   --row-text: var(--text-sm); /* diagram rows and the tooltip share this size */
 }
@@ -128,25 +96,67 @@ body {
   background: var(--surface-0);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-weight: 400;
   font-size: var(--text-base);
-  line-height: 1.55;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
 }
 main { max-width: 1180px; margin: 0 auto; padding: 40px 44px 90px; }
+
+/* A link is Posit Blue and underlined, so colour is never the only cue. The
+   rule is a quiet, decorative one that darkens to the text colour on hover. */
+/* zero specificity, so a component that sets its own link colour wins */
+:where(a) {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  transition: color 150ms;
+}
+:where(a:hover) { color: var(--link-hover); text-decoration-color: currentColor; }
+
+/* One focus ring for everything that can take focus. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus:not(:focus-visible) { outline: none; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Text fields: Posit's 4px radius and a border that clears 3:1. A component
+   sets only its own size and width. */
+input:not([type=checkbox]):not([type=radio]), select {
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  color: var(--ink);
+  background: var(--surface-1);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  transition: border-color 200ms;
+}
+input::placeholder { color: var(--ink-soft); opacity: 1; }
+input:focus, select:focus { border-color: var(--accent1); }
+input[type=checkbox] { accent-color: var(--accent1-solid); }
 
 .pagehead { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 18px; }
 /* the dataset's name and, once you are inside a table, the way back out */
 .head-title { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
-.pagehead h1 { font-size: var(--text-2xl); font-weight: 700; margin: 0; }
-/* The name's colour lives on the link and its plain stand-in, not the h1, so
-   a page whose title is a statement rather than a name (the report's verdict)
-   isn't painted with it. The link keeps the title's colour and weight: it
-   should read as the heading it is, with the chevron the only sign it goes
-   anywhere. Only the name underlines on hover, so the chevron isn't struck
-   through. */
-.homelink, .title-row { --chev-gap: .34em; display: inline-flex; align-items: center; gap: var(--chev-gap); color: var(--accent1); }
+/* Posit headlines are Open Sans Light in Posit Gray. */
+.pagehead h1 {
+  font-size: var(--text-xl); font-weight: 300; line-height: 1.22;
+  letter-spacing: -0.01em; margin: 0;
+}
+/* The link keeps the title's colour and weight: it should read as the heading
+   it is, with the chevron the only sign it goes anywhere. Only the name
+   underlines on hover, so the chevron isn't struck through. */
+.homelink, .title-row { --chev-gap: .34em; display: inline-flex; align-items: center; gap: var(--chev-gap); color: var(--ink); }
 .homelink { text-decoration: none; }
+.homelink:hover { color: var(--ink); }
 .homelink:hover span:last-child { text-decoration: underline; }
-.homelink:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+.homelink:focus-visible { outline-offset: 3px; }
 /* The chevron hangs in the page's left margin, so the name sits where it would
    have without it. Pulling the slot back by its own width and gap is what keeps
    the name flush: the home page carries the same empty slot, and both pages
@@ -164,26 +174,28 @@ main { max-width: 1180px; margin: 0 auto; padding: 40px 44px 90px; }
 /* nudged towards where it goes, which is the whole affordance at this size */
 .homelink:hover .chev { transform: translateX(-.1em); }
 .head-actions { display: flex; align-items: center; gap: 10px; }
+/* The secondary button: an outline in Posit Blue that fills pale on hover. */
 .icon-btn {
-  flex: none; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 9px;
-  background: var(--surface-1); color: var(--ink); cursor: pointer;
+  flex: none; width: 38px; height: 38px; border: 1px solid var(--accent1); border-radius: var(--radius-sm);
+  background: transparent; color: var(--accent1); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color 250ms, color 250ms;
 }
 /* The key badges, worn identically by a column in the diagram's tables and by
    the same column on its own page. */
 .key {
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--accent1);
+  letter-spacing: var(--tracking-label);
+  color: var(--ink);
   background: var(--accent1-fill);
-  border-radius: 3px;
-  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
 }
 .key.restricted { color: var(--warn); background: var(--warn-fill); }
 
-.icon-btn:hover { border-color: var(--accent1); color: var(--accent1); }
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
 .icon-btn svg { display: block; width: 19px; height: 19px; }
 .icon-btn[hidden] { display: none; }
 
@@ -202,8 +214,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 40px 44px 90px; }
   padding: 7px 9px;
   background: var(--surface-3);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px -12px var(--shadow-lift);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
   font-size: var(--row-text);
   line-height: 1.45;
   pointer-events: none;
