@@ -5,7 +5,8 @@
 
 h2 {
   font-size: var(--text-lg);
-  font-weight: 650;
+  font-weight: 700;
+  line-height: 1.22;
   margin: 0;
 }
 
@@ -32,7 +33,7 @@ h2 {
    cells still, so pointing changes nothing. The group selector is the one that
    covers the pointed-at row too. */
 .steps tbody.tgroup:hover td { background: var(--surface-2); }
-.steps th { white-space: nowrap; background: var(--surface-0);}
+.steps th { white-space: nowrap; }
 
 /* The grid the summary and the detail tables share: fixed layout, so every
    table on the page draws the same column edges, and long content clips
@@ -81,7 +82,7 @@ a.step-link { color: inherit; }
 .step-meter { width: 110px; }
 .step-track {
   height: 9px;
-  background: var(--ok);
+  background: var(--ok-mark);
   border: 0.5px solid var(--line);
   box-sizing: border-box;
   position: relative;
@@ -94,7 +95,6 @@ a.step-link { color: inherit; }
   left: -0.5px;
   bottom: -0.5px;
   min-width: 6px;
-  border-radius: 999px 0 0 999px;
   background: var(--fail-mark);
   box-sizing: border-box;
 }
@@ -106,7 +106,7 @@ a.step-link { color: inherit; }
 .verdict-square {
   display: inline-block;
   width: 0.57em; height: 0.57em;
-  border-radius: 0.15em;
+  border-radius: var(--radius-sm);
   margin-right: 0.45em;
   flex: none;
 }
@@ -116,8 +116,8 @@ a.step-link { color: inherit; }
    parent's metrics and sit high beside a mono name. Baseline keeps the square
    on the first line when the name wraps. */
 .sqname { display: inline-flex; align-items: baseline; }
-.verdict-square.pass { background: var(--ok); }
-.verdict-square.warn { background: var(--warn); }
+.verdict-square.pass { background: var(--ok-mark); }
+.verdict-square.warn { background: var(--warn-mark); }
 .verdict-square.fail { background: var(--fail-mark); }
 .verdict-square.off { visibility: hidden; }
 
@@ -139,7 +139,8 @@ main:has(.report-body) .pagehead { padding: 0 28px; }
   min-width: 0;
   background: var(--surface-1);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   padding: 24px 28px;
 }
 /* Everything the panel holds — heading rows, cards, table wraps — shares one
@@ -156,23 +157,26 @@ main:has(.report-body) .pagehead { padding: 0 28px; }
   gap: 1px;
   padding: 10px 0 10px 10px;
 }
-/* Each table's selector is a pill: bordered on all sides, corners rounded. */
+/* Each table's selector is a tab: quiet until pointed at, pale blue when it is
+   the one being read. */
 .sidebar a {
   display: block;
   padding: 10px 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--ink);
   text-decoration: none;
 }
-.sidebar a:hover { background: var(--accent1-wash); }
-/* The active pill wears the panel's own surface and shows its border. */
+.sidebar a:hover { background: var(--hover); }
+/* The active tab keeps the hover fill and shows its border. */
 .sidebar a.active {
-  background: var(--surface-1);
+  background: var(--hover);
   border-color: var(--line);
 }
 .sidebar a.active .sqname {font-weight: 700;}
 .sidebar .sqname { max-width: 100%; }
+/* the muted count misses 4.5:1 on the pale fill */
+.sidebar a:hover .side-count, .sidebar a.active .side-count { color: var(--ink); }
 .sidebar .side-name {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -218,8 +222,6 @@ main:has(.report-body) .pagehead { padding: 0 28px; }
 }
 .checks-filter {
   padding: 5px 10px;
-  border: 1px solid var(--line); border-radius: 6px;
-  font: inherit; background: var(--surface-3, #fff); color: var(--ink);
   min-width: 240px;
 }
 .checks-only {
@@ -268,7 +270,7 @@ main:has(.report-body) .pagehead { padding: 0 28px; }
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
-.problem-card .expected { font-size: var(--text-lg); font-weight: 650; margin: 0 0 6px; max-width: 76ch; }
+.problem-card .expected { font-size: var(--text-lg); font-weight: 700; margin: 0 0 6px; max-width: 76ch; }
 .problem-card .message { margin: 0 0 10px; color: var(--ink-soft); max-width: 76ch; }
 .problem-card .found { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--ink-faint); }
 .problem-card .where { font-family: var(--font-mono); font-size: var(--text-sm); margin: 0 0 10px; }
@@ -290,9 +292,10 @@ main:has(.report-body) .pagehead { padding: 0 28px; }
 code.tick {
   font-family: var(--font-mono);
   font-size: 0.92em;
-  background: var(--chip);
-  border-radius: 3px;
-  padding: 0 3px;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
 }
 
 /* ---- The annotated excerpt ----------------------------------------------
@@ -302,8 +305,8 @@ code.tick {
 
 .yaml-excerpt, .suggestion-diff {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-0);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
   padding: 10px 0;
   margin: 12px 0;
   overflow-x: auto;
@@ -324,7 +327,7 @@ code.tick {
   width: 1%;
   border-right: 1px solid var(--line);
 }
-.ex-text { color: var(--ink-soft); }
+.ex-text { color: var(--ink); }
 /* The underline is the faithful analogue of the terminal's `^^^^`, and it
    survives a reader who can't tell the fill from the text around it. */
 .ex-hit {
@@ -332,8 +335,8 @@ code.tick {
   box-shadow: inset 0 -2px 0 var(--fail);
   color: var(--ink);
 }
-.is-warning .ex-hit { background: var(--warn-fill); box-shadow: inset 0 -2px 0 var(--warn); }
-.ex-ctx { background: var(--accent1-wash); }
+.is-warning .ex-hit { background: var(--warn-fill); box-shadow: inset 0 -2px 0 var(--warn-mark); }
+.ex-ctx { background: var(--row-hover); }
 .ex-fold .ex-num { color: var(--ink-faint); }
 
 .suggestion-diff .title {
@@ -367,7 +370,7 @@ code.tick {
   max-height: 21.5em;
   margin: 12px 0 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 .row-table table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 /* The head matches `.tlist thead th`. */
@@ -376,15 +379,16 @@ code.tick {
   top: 0;
   z-index: 1;
   /* Opaque, so scrolled rows never peek through from behind the header. */
-  background: var(--surface-0);
+  background: var(--surface-subtle);
   text-align: left;
   padding: 6px 10px;
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: .08em;
-  color: var(--ink-soft);
+  font-weight: 400;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent1);
   border-bottom: 1px solid var(--line);
 }
 /* A wide table scrolls sideways; a long value clips rather than wraps. The data

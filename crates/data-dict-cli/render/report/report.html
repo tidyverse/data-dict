@@ -5,12 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Validation report</title>
 <script>
-try {
-  var chosen = localStorage.getItem("dd-theme");
-  if (chosen) document.documentElement.dataset.theme = chosen;
-} catch (e) {} /* file:// can refuse storage; auto is a fine fallback */
-</script>
+{{THEME_INIT_JS}}</script>
 <style id="dd-css">
+{{FONTS_CSS}}
 {{APP_CSS}}
 {{TABLES_CSS}}
 {{REPORT_CSS}}

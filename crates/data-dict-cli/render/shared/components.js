@@ -67,9 +67,15 @@ function effectiveTheme() {
 function ThemeToggle() {
   const [dark, setDark] = useState(effectiveTheme() === "dark");
   useEffect(() => {
-    const follow = () => setDark(effectiveTheme() === "dark"); // only matters while following the system
+    // an embedding page changes the theme through the attribute (theme-init.js)
+    const follow = () => setDark(effectiveTheme() === "dark");
     systemDark.addEventListener("change", follow);
-    return () => systemDark.removeEventListener("change", follow);
+    const attr = new MutationObserver(follow);
+    attr.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      systemDark.removeEventListener("change", follow);
+      attr.disconnect();
+    };
   }, []);
   const flip = () => {
     const next = dark ? "light" : "dark";
