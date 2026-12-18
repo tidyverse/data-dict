@@ -7,7 +7,6 @@ use data_dict::{Level, ProblemSet, RenderStyle, Run};
 
 mod assets;
 mod live;
-mod replace_file;
 
 // The released Linux binaries are statically linked against musl, whose
 // allocator costs 10-35% on the allocation-heavy validation paths.
@@ -15,7 +14,6 @@ mod replace_file;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use assets::Assets;
-use replace_file::replace_file;
 
 #[derive(Parser)]
 #[command(name = "data-dict", version, about)]
@@ -350,7 +348,7 @@ fn run_draft(paths: &[PathBuf], output: &Path) -> ExitCode {
         println!("{}: nothing to add", output.display());
         return ExitCode::SUCCESS;
     }
-    if let Err(err) = replace_file(output, &outcome.content) {
+    if let Err(err) = std::fs::write(output, &outcome.content) {
         eprintln!("{}: {err}", output.display());
         return ExitCode::FAILURE;
     }
@@ -453,7 +451,7 @@ fn run_render_spec(args: RenderArgs) -> ExitCode {
         }
     };
     let output = args.output.unwrap_or_else(|| dict.with_extension("html"));
-    match replace_file(&output, page) {
+    match write_output(&output, page) {
         Ok(()) => {
             println!("wrote {}", output.display());
             ExitCode::SUCCESS
@@ -652,7 +650,23 @@ fn write_report_page(
         &assets::embed_json(&source.unwrap_or_default()),
         false,
     )?;
-    replace_file(path, page)
+    write_output(path, page)
+}
+
+/// Write an `--output` file like `std::fs::write`, except that it refuses a
+/// dangling symlink. `std::fs::write` follows the link and creates its target,
+/// which can be anywhere. A live symlink, device, FIFO or regular file keeps
+/// the plain `std::fs::write` behavior. (Checking first leaves a small race;
+/// closing it would need `O_NOFOLLOW`, which would also break live links.)
+fn write_output(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let dangling = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) && !path.exists();
+    if dangling {
+        return Err(std::io::Error::other(format!(
+            "refusing to write through a dangling symlink: {}",
+            path.display()
+        )));
+    }
+    std::fs::write(path, contents)
 }
 
 #[cfg(test)]
