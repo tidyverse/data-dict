@@ -35,10 +35,10 @@ fn write_then_rename(tmp: &Path, path: &Path, contents: &[u8]) -> io::Result<()>
     let mut file = OpenOptions::new().write(true).create_new(true).open(tmp)?;
     file.write_all(contents)?;
     // `symlink_metadata`: a symlink is replaced, so its target's mode is irrelevant.
-    if let Ok(existing) = fs::symlink_metadata(path) {
-        if existing.is_file() {
-            file.set_permissions(existing.permissions())?;
-        }
+    if let Ok(existing) = fs::symlink_metadata(path)
+        && existing.is_file()
+    {
+        file.set_permissions(existing.permissions())?;
     }
     drop(file);
     fs::rename(tmp, path)
