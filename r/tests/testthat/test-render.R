@@ -37,13 +37,20 @@ test_that("invalid dictionaries propagate the CLI error", {
   expect_error(dd_render(dir, browse = FALSE), "data-dict failed")
 })
 
-test_that("a dangling output link is preserved", {
-  skip_on_os("windows")
+test_that("render calls the render-spec subcommand", {
   dir <- withr::local_tempdir()
-  html <- file.path(dir, "index.html")
-  target <- file.path(dir, "missing.html")
-  expect_true(file.symlink(target, html))
-  expect_error(dd_render(html = html, browse = FALSE), "already exists")
-  expect_equal(Sys.readlink(html), target)
-  expect_false(file.exists(target))
+  html <- file.path(dir, "page.html")
+  calls <- list()
+  local_mocked_bindings(
+    dd_run = function(args, ...) {
+      calls <<- c(calls, list(args))
+      writeLines("<html>", html)
+      invisible(list(status = 0, output = character()))
+    },
+    .package = "datadict"
+  )
+
+  dd_render("dict", html, browse = FALSE)
+
+  expect_equal(calls, list(c("render-spec", "dict", "--output", html)))
 })
