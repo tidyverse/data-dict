@@ -496,6 +496,51 @@ fn render_output_flag_overrides_the_path() {
     assert!(!dir.join("data-dict.html").exists());
 }
 
+/// `render-spec` refuses to write through a dangling symlink: the link's
+/// target is not created and the link is left as it was.
+#[cfg(unix)]
+#[test]
+fn render_refuses_a_dangling_symlink_output() {
+    let dir = temp_dir("render-dangling");
+    write_render_dict(&dir, "One row per pup.");
+    std::os::unix::fs::symlink("elsewhere.html", dir.join("page.html")).unwrap();
+
+    let output = run_in(&dir, &["render-spec", ".", "-o", "page.html"]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("refusing to write through a dangling symlink: page.html"),
+        "stderr: {stderr}"
+    );
+    assert!(!dir.join("elsewhere.html").exists());
+    let link = std::fs::read_link(dir.join("page.html")).unwrap();
+    assert_eq!(link, std::path::Path::new("elsewhere.html"));
+}
+
+/// A live symlink is still written through: the target gets the page and the
+/// path stays a symlink.
+#[cfg(unix)]
+#[test]
+fn render_writes_through_a_live_symlink_output() {
+    let dir = temp_dir("render-live-link");
+    write_render_dict(&dir, "One row per pup.");
+    std::fs::write(dir.join("elsewhere.html"), "old").unwrap();
+    std::os::unix::fs::symlink("elsewhere.html", dir.join("page.html")).unwrap();
+
+    let output = run_in(&dir, &["render-spec", ".", "-o", "page.html"]);
+    assert!(output.status.success());
+    assert!(
+        std::fs::symlink_metadata(dir.join("page.html"))
+            .unwrap()
+            .is_symlink()
+    );
+    assert!(
+        std::fs::read_to_string(dir.join("elsewhere.html"))
+            .unwrap()
+            .contains("One row per pup.")
+    );
+}
+
 /// Dictionary text can't break out of the page's `#dict` script block: prose
 /// has its raw HTML escaped when the Markdown is rendered, and every `<` that
 /// remains in the JSON (a scalar, say) is embedded as `\u003c`.

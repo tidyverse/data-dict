@@ -2,5 +2,6 @@
 
 export(dd_install)
 export(dd_path)
+export(dd_render)
 export(dd_run)
 export(dd_validate_data)
