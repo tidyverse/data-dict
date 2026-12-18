@@ -496,6 +496,27 @@ fn render_output_flag_overrides_the_path() {
     assert!(!dir.join("data-dict.html").exists());
 }
 
+/// A dangling symlink at the output path is replaced by the page. Its target
+/// is never created: `render-spec` must not write through the link.
+#[cfg(unix)]
+#[test]
+fn render_replaces_a_dangling_symlink_without_creating_its_target() {
+    let dir = temp_dir("render-dangling");
+    write_render_dict(&dir, "One row per pup.");
+    std::os::unix::fs::symlink("elsewhere.html", dir.join("page.html")).unwrap();
+
+    let output = run_in(&dir, &["render-spec", ".", "-o", "page.html"]);
+    assert!(output.status.success());
+    assert!(!dir.join("elsewhere.html").exists());
+    let meta = std::fs::symlink_metadata(dir.join("page.html")).unwrap();
+    assert!(meta.is_file());
+    assert!(
+        std::fs::read_to_string(dir.join("page.html"))
+            .unwrap()
+            .contains("One row per pup.")
+    );
+}
+
 /// Dictionary text can't break out of the page's `#dict` script block: prose
 /// has its raw HTML escaped when the Markdown is rendered, and every `<` that
 /// remains in the JSON (a scalar, say) is embedded as `\u003c`.

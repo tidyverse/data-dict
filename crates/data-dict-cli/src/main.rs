@@ -7,6 +7,7 @@ use data_dict::{Level, ProblemSet, RenderStyle, Run};
 
 mod assets;
 mod live;
+mod replace_file;
 
 // The released Linux binaries are statically linked against musl, whose
 // allocator costs 10-35% on the allocation-heavy validation paths.
@@ -14,6 +15,7 @@ mod live;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use assets::Assets;
+use replace_file::replace_file;
 
 #[derive(Parser)]
 #[command(name = "data-dict", version, about)]
@@ -348,7 +350,7 @@ fn run_draft(paths: &[PathBuf], output: &Path) -> ExitCode {
         println!("{}: nothing to add", output.display());
         return ExitCode::SUCCESS;
     }
-    if let Err(err) = std::fs::write(output, &outcome.content) {
+    if let Err(err) = replace_file(output, &outcome.content) {
         eprintln!("{}: {err}", output.display());
         return ExitCode::FAILURE;
     }
@@ -451,7 +453,7 @@ fn run_render_spec(args: RenderArgs) -> ExitCode {
         }
     };
     let output = args.output.unwrap_or_else(|| dict.with_extension("html"));
-    match std::fs::write(&output, page) {
+    match replace_file(&output, page) {
         Ok(()) => {
             println!("wrote {}", output.display());
             ExitCode::SUCCESS
@@ -650,7 +652,7 @@ fn write_report_page(
         &assets::embed_json(&source.unwrap_or_default()),
         false,
     )?;
-    std::fs::write(path, page)
+    replace_file(path, page)
 }
 
 #[cfg(test)]
