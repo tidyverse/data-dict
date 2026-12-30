@@ -171,6 +171,19 @@ struct ExportColumn {
     profile: Option<ExportProfile>,
 }
 
+impl ExportColumn {
+    /// Restrict the profiles of the column and of every field below it. A
+    /// field can't carry `display`, so the column's covers them all.
+    fn restrict(&mut self) {
+        if let Some(profile) = &mut self.profile {
+            profile.restrict();
+        }
+        for field in &mut self.fields {
+            field.restrict();
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct ExportColumnRef {
     table: String,
@@ -718,15 +731,13 @@ fn build_column(
         .map(representation_labels)
         .unwrap_or_default();
     let mut profile = profiles.remove(&path.join("."));
-    if let Some(profile) = &mut profile {
-        if col.display.as_deref() == Some("restricted") {
-            profile.restrict();
-        } else if !values.is_empty() {
-            profile.drop_samples();
-        }
+    if let Some(profile) = &mut profile
+        && !values.is_empty()
+    {
+        profile.drop_samples();
     }
 
-    ExportColumn {
+    let mut column = ExportColumn {
         name: col.name.value.clone(),
         label: col.label.clone(),
         description: prose(&col.description),
@@ -770,7 +781,11 @@ fn build_column(
             .map(|a| build_assertion(a, table, defs))
             .collect(),
         profile,
+    };
+    if col.display.as_deref() == Some("restricted") {
+        column.restrict();
     }
+    column
 }
 
 fn build_definition(

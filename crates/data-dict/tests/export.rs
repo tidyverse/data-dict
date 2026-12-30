@@ -15,6 +15,7 @@ use parquet::data_type::{ByteArray, ByteArrayType, DoubleType, Int64Type};
 use parquet::file::properties::WriterProperties;
 use parquet::file::writer::SerializedFileWriter;
 use parquet::schema::parser::parse_message_type;
+use serde_json::json;
 
 /// A dictionary exercising every resolved element: dictionary metadata and
 /// version, descriptive keys at each level, implied constraints, foreign-key
@@ -528,6 +529,97 @@ fn export_data_profiles_struct_fields_and_list_containers() {
     assert_eq!(columns[2]["profile"]["missing"], 1);
     assert!(columns[2]["profile"]["distinct"].is_null());
     assert!(columns[2]["profile"]["histogram"].is_null());
+}
+
+/// Write a parquet file with one struct column holding a list of structs,
+/// `keeper: struct{visits: list(struct{age, badge})}`: row 1 has two visits,
+/// `{4, K-17}` and `{6, K-20}`, and row 2 has one, `{6, null}`.
+fn write_visits_parquet(path: &Path) {
+    let message = indoc! {"
+        message schema {
+            OPTIONAL GROUP keeper {
+                OPTIONAL GROUP visits (LIST) {
+                    REPEATED GROUP list {
+                        OPTIONAL GROUP element {
+                            REQUIRED INT64 age;
+                            OPTIONAL BYTE_ARRAY badge (UTF8);
+                        }
+                    }
+                }
+            }
+        }
+    "};
+    let schema = Arc::new(parse_message_type(message).unwrap());
+    let props = Arc::new(WriterProperties::builder().build());
+    let file = File::create(path).unwrap();
+    let mut writer = SerializedFileWriter::new(file, schema, props).unwrap();
+    let mut rg = writer.next_row_group().unwrap();
+
+    let mut col = rg.next_column().unwrap().unwrap();
+    col.typed::<Int64Type>()
+        .write_batch(&[4, 6, 6], Some(&[4, 4, 4]), Some(&[0, 1, 0]))
+        .unwrap();
+    col.close().unwrap();
+
+    let mut col = rg.next_column().unwrap().unwrap();
+    col.typed::<ByteArrayType>()
+        .write_batch(
+            &[ByteArray::from("K-17"), ByteArray::from("K-20")],
+            Some(&[5, 5, 4]),
+            Some(&[0, 1, 0]),
+        )
+        .unwrap();
+    col.close().unwrap();
+
+    rg.close().unwrap();
+    writer.close().unwrap();
+}
+
+/// A field can't carry `display` itself, so it takes its restriction from the
+/// column that holds it, however deep it sits. The unrestricted run shows that
+/// there are values to withhold.
+#[test]
+fn export_data_restricts_profiles_of_a_restricted_columns_fields() {
+    let dir = temp_dir();
+    write_visits_parquet(&dir.join("data.parquet"));
+    let yaml = indoc! {"
+        tables:
+          - name: animals
+            source:
+              parquet: data.parquet
+            columns:
+              - name: keeper
+                type: struct
+                display: restricted
+                fields:
+                  - name: visits
+                    type: list(struct)
+                    fields:
+                      - name: age
+                        type: number(quantity)
+                        units: years
+                        range: [0, 100]
+                      - name: badge
+                        type: string
+                        examples: [K-00]
+    "};
+    let fields = |yaml: &str| {
+        let (problems, export) = export_data(&write_dict(&dir, yaml));
+        assert_eq!(problems.status(), Status::Ok);
+        let json = serde_json::to_value(export.unwrap()).unwrap();
+        json["tables"][0]["columns"][0]["fields"][0]["fields"].clone()
+    };
+
+    let shown = fields(&yaml.replace("        display: restricted\n", ""));
+    assert!(!shown[0]["profile"]["histogram"].is_null(), "{shown}");
+    assert!(shown[1].to_string().contains("K-17"), "{shown}");
+
+    let withheld = fields(yaml);
+    let counts =
+        |missing| json!({ "distinct": { "count": 2, "approximate": false }, "missing": missing });
+    assert_eq!(withheld[0]["profile"], counts(0));
+    assert_eq!(withheld[1]["profile"], counts(1));
+    assert_eq!(withheld[1]["examples"], json!(["K-00"]));
 }
 
 /// A table without a `source` is reported as a warning and exported without
