@@ -467,14 +467,16 @@ function ItemRow({ item: c, isField, rows, hl, joins = [], rowRef, children }) {
 
 /* Whether the page's link leads to `item`, and a ref that brings it into view
    when it is followed: also from the table you are already reading, and also a
-   second time. An item that comes back later, when a filter is cleared, stays
-   where it is, since scrolling then would pull the page from under the reader. */
+   second time. A link counts as followed once it has reached its item, which a
+   filter may hide until it is cleared; after that the item can come and go
+   without pulling the page from under the reader. */
 function useLinkTarget(item, link) {
   const ref = useRef(null);
   const isTarget = link.trail[link.trail.length - 1] === item;
   useEffect(() => {
     if (isTarget && link.arrived.current !== link.route) {
       ref.current.scrollIntoView({ block: "center" });
+      link.arrived.current = link.route;
     }
   }, [isTarget, link.route]);
   return [ref, isTarget];
@@ -613,9 +615,6 @@ function TablePage({ table: t, route }) {
   useEffect(() => {
     if (!link.trail.length) window.scrollTo(0, 0);
   }, []);
-  useEffect(() => {
-    arrived.current = route;
-  }, [route]);
   const shown = sortCols(cols, sort, t.rows).filter((c) => !ql || matchesWithin(c, ql));
 
   const substat = [(t.source && t.source.parquet) || null,
