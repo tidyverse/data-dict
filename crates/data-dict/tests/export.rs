@@ -622,6 +622,97 @@ fn export_data_restricts_profiles_of_a_restricted_columns_fields() {
     assert_eq!(withheld[1]["examples"], json!(["K-00"]));
 }
 
+/// Write a parquet file with a string column named `person.ssn` holding
+/// `column` and, when `field` is given, a struct column `person` whose `ssn`
+/// field holds that.
+fn write_dotted_parquet(path: &Path, column: &str, field: Option<&str>) {
+    use arrow_array::{ArrayRef, RecordBatch, StringArray, StructArray};
+    use arrow_schema::{DataType, Field};
+    use parquet::arrow::ArrowWriter;
+
+    let strings = |value: &str| Arc::new(StringArray::from(vec![value])) as ArrayRef;
+    let mut columns = vec![("person.ssn", strings(column))];
+    if let Some(field) = field {
+        let ssn = Arc::new(Field::new("ssn", DataType::Utf8, true));
+        let person = StructArray::from(vec![(ssn, strings(field))]);
+        columns.push(("person", Arc::new(person)));
+    }
+    let batch = RecordBatch::try_from_iter(columns).unwrap();
+    let mut writer =
+        ArrowWriter::try_new(File::create(path).unwrap(), batch.schema(), None).unwrap();
+    writer.write(&batch).unwrap();
+    writer.close().unwrap();
+}
+
+/// The exported columns of a one-table dictionary over `data.parquet`.
+fn exported_columns(dir: &Path, columns: &str) -> serde_json::Value {
+    let yaml = format!(
+        "tables:\n  - name: people\n    source:\n      parquet: data.parquet\n    columns:\n{}",
+        columns
+            .lines()
+            .map(|line| format!("      {line}\n"))
+            .collect::<String>()
+    );
+    let (problems, export) = export_data(&write_dict(dir, &yaml));
+    assert_eq!(problems.status(), Status::Ok);
+    let json = serde_json::to_value(export.unwrap()).unwrap();
+    json["tables"][0]["columns"].clone()
+}
+
+/// A column named `person.ssn` and the `ssn` field of a `person` struct read
+/// the same when dotted, but each keeps to its own profile, so a restricted
+/// field's values can't surface under the column.
+#[test]
+fn export_data_keeps_a_restricted_field_out_of_a_dotted_column() {
+    let dir = temp_dir();
+    write_dotted_parquet(&dir.join("data.parquet"), "open", Some("secret"));
+    let columns = exported_columns(
+        &dir,
+        indoc! {"
+            - name: person.ssn
+              type: string
+              examples: [fake]
+            - name: person
+              type: struct
+              display: restricted
+              fields:
+                - name: ssn
+                  type: string
+                  examples: [fake]
+        "},
+    );
+    assert_eq!(columns[0]["profile"]["sample_values"], json!(["open"]));
+    let ssn = &columns[1]["fields"][0];
+    assert_eq!(ssn["profile"]["distinct"]["count"], 1);
+    assert!(!columns.to_string().contains("secret"), "{columns}");
+}
+
+/// The other way round: the data lacks the struct, so its field goes without a
+/// profile rather than take the restricted column's.
+#[test]
+fn export_data_keeps_a_restricted_dotted_column_out_of_a_field() {
+    let dir = temp_dir();
+    write_dotted_parquet(&dir.join("data.parquet"), "secret", None);
+    let columns = exported_columns(
+        &dir,
+        indoc! {"
+            - name: person
+              type: struct
+              fields:
+                - name: ssn
+                  type: string
+                  examples: [fake]
+            - name: person.ssn
+              type: string
+              display: restricted
+              examples: [fake]
+        "},
+    );
+    assert!(columns[0]["fields"][0]["profile"].is_null(), "{columns}");
+    assert_eq!(columns[1]["profile"]["distinct"]["count"], 1);
+    assert!(!columns.to_string().contains("secret"), "{columns}");
+}
+
 /// A table without a `source` is reported as a warning and exported without
 /// profiles, rather than failing the export as `validate-meta` would.
 #[test]
