@@ -17,6 +17,7 @@ readDict();
 /* ---- Permalinks -----------------------------------------------------------
    #account            -> open the account table's page
    #account.id         -> open it and jump to the id column
+   #account.owner.name -> open it and jump to the name field of the owner struct
    Every result links to one of these, so any row can be copied or shared. -- */
 
 function parseHash() {
@@ -26,29 +27,77 @@ function parseHash() {
   return i < 0 ? { table: h, col: null } : { table: h.slice(0, i), col: h.slice(i + 1) };
 }
 
+/* The hash of a table's column or field, from the names that lead to it. A name
+   can be any text at all, so each is percent-encoded. */
+function hashOf(...names) {
+  return "#" + names.map((name) => encodeURIComponent(name)).join(".");
+}
+
+/* The items a dotted path leads through, ending at the one it names, or
+   nothing when there is no such item. Matched against the names there are
+   rather than split, since a name can hold a dot of its own; for the same
+   reason an item bearing the whole path as its name comes first. */
+function resolvePath(items, path) {
+  const named = items.find((c) => c.name === path);
+  if (named) return [named];
+  for (const c of items) {
+    if (!c.fields || !path.startsWith(c.name + ".")) continue;
+    const below = resolvePath(c.fields, path.slice(c.name.length + 1));
+    if (below.length) return [c, ...below];
+  }
+  return [];
+}
+
 /* Navigation itself — go, goHome, useRoute — lives in shared/route.js. */
 
 /* ---- Matching -------------------------------------------------------------
    Where a query landed inside a table: its own prose, and/or specific
-   columns. Recording `where` per column lets each result show why it
-   matched. */
+   columns and the fields nested in them. Recording `where` per hit lets each
+   result show why it matched. */
+function includesText(s, ql) {
+  return !!s && String(s).toLowerCase().includes(ql);
+}
+
+function includesProse(s, ql) {
+  return !!s && includesText(plain(s), ql);
+}
+
+/* What about a column or field matched, ignoring the fields below it. */
+function matchItem(c, ql) {
+  if (includesText(c.name, ql)) return "name";
+  if (includesText(c.label, ql)) return "label";
+  if (includesProse(c.description, ql)) return "desc";
+  if (includesProse(c.details, ql)) return "details";
+  if (includesText(c.type, ql)) return "type";
+  if ((c.values || []).some((v) => includesText(v, ql))) return "values";
+  if ((c.examples || []).some((v) => includesText(v, ql))) return "examples";
+  return null;
+}
+
 function matchTable(t, ql) {
-  const has = (s) => !!s && String(s).toLowerCase().includes(ql);
-  const hasProse = (s) => !!s && plain(s).toLowerCase().includes(ql);
-  const self = has(t.name) || has(t.label) || hasProse(t.description) || hasProse(t.details);
-  const cols = [];
-  (t.columns || []).forEach((c) => {
-    if (!c || !c.name) return;
-    let where = null;
-    if (has(c.name)) where = "name";
-    else if (has(c.label)) where = "label";
-    else if (hasProse(c.description)) where = "desc";
-    else if (has(c.type)) where = "type";
-    else if ((c.values || []).some(has)) where = "values";
-    else if ((c.examples || []).some(has)) where = "examples";
-    if (where) cols.push({ col: c, where });
-  });
-  return { self, cols };
+  const self = includesText(t.name, ql) || includesText(t.label, ql) ||
+    includesProse(t.description, ql) || includesProse(t.details, ql);
+  const hits = [];
+  const search = (items, above) =>
+    items.forEach((c) => {
+      if (!c || !c.name) return;
+      const path = [...above, c.name];
+      const where = matchItem(c, ql);
+      if (where) hits.push({ item: c, path, where });
+      search(c.fields || [], path);
+    });
+  search(t.columns || [], []);
+  return { self, hits };
+}
+
+/* The table page's filter reads a column's constraints too, which the index
+   has no way to show as the reason for a match. */
+function matchesFilter(c, ql) {
+  return !!matchItem(c, ql) || includesText((c.constraints || []).join(" "), ql);
+}
+
+function matchesWithin(c, ql) {
+  return matchesFilter(c, ql) || (c.fields || []).some((f) => matchesWithin(f, ql));
 }
 
 /* Which marker a chip wears. The export normalises every relationship so its
@@ -211,22 +260,31 @@ function SearchBox({ value, onChange }) {
 
 const MAX_SUBROWS = 5;
 
-/* A matched column, nested under its table: the qualified name on the left,
-   its description on the right. */
-function ColumnSubRow({ table: t, hit: x, ql, hidden }) {
-  const href = "#" + t.name + "." + x.col.name;
+/* A matched column or field, nested under its table: the qualified name on the
+   left, its description on the right. */
+function HitRow({ table: t, hit: x, ql, hidden }) {
+  const href = hashOf(t.name, ...x.path);
+  const above = [t.name, ...x.path.slice(0, -1)];
   return html`<tr class=${"crow" + (hidden ? " xtra" : "")} data-href=${href}>
     <td class="csub">
       <a class="cpath" href=${href}>
-        <span class="cp-tbl">${t.name}.</span>
-        <${Marked} text=${x.col.name} ql=${ql} cls="cp-col" />
+        <span class="cp-tbl">${above.join(".")}.</span>
+        <${Marked} text=${x.item.name} ql=${ql} cls="cp-col" />
       </a>
-      ${x.where && x.where !== "name" && html`<span class="cwhere">matched in ${x.where}</span>`}
+      ${x.where !== "name" && html`<span class="cwhere">matched in ${x.where}</span>`}
     </td>
     <td class="csub-desc">
-      ${x.col.description && html`<div class="dclamp1"><${Prose} source=${x.col.description} hl=${ql} /></div>`}
+      ${x.item.description && html`<div class="dclamp1"><${Prose} source=${x.item.description} hl=${ql} /></div>`}
     </td>
   </tr>`;
+}
+
+/* "2 columns match", "1 column and 3 fields match" */
+function hitCount(hits) {
+  const columns = hits.filter((x) => x.path.length === 1).length;
+  const fields = hits.length - columns;
+  const parts = [columns && plural(columns, "column"), fields && plural(fields, "field")];
+  return parts.filter(Boolean).join(" and ") + (hits.length === 1 ? " matches" : " match");
 }
 
 function TableGroup({ table: t, ql, m }) {
@@ -238,7 +296,7 @@ function TableGroup({ table: t, ql, m }) {
     const tr = e.target.closest("tr[data-href]");
     if (tr) go(tr.dataset.href);
   };
-  const more = m.cols.length - MAX_SUBROWS;
+  const more = m.hits.length - MAX_SUBROWS;
   return html`<tbody class=${"tgroup" + (expanded ? " expanded" : "")} onClick=${open}>
     <tr class="trow" data-href=${href}>
       <td class="name">
@@ -259,10 +317,10 @@ function TableGroup({ table: t, ql, m }) {
           <div class="dclamp"><${Prose} source=${t.description} hl=${ql} /></div>
         </td>
       </tr>`}
-    ${m.cols.length > 0 &&
+    ${m.hits.length > 0 &&
       html`<tr class="mhead" data-href=${href}>
         <td class="mheadcell" colSpan="2">
-          <span class="mlbl">${m.cols.length}${m.cols.length === 1 ? " column matches" : " columns match"}</span>
+          <span class="mlbl">${hitCount(m.hits)}</span>
           ${more > 0 &&
             html`<button class="showall" type="button"
               onClick=${(e) => { e.stopPropagation(); e.preventDefault(); setExpanded(!expanded); }}>
@@ -270,16 +328,16 @@ function TableGroup({ table: t, ql, m }) {
             </button>`}
         </td>
       </tr>`}
-    ${m.cols.map((x, i) =>
-      html`<${ColumnSubRow} key=${x.col.name} table=${t} hit=${x} ql=${ql} hidden=${i >= MAX_SUBROWS} />`)}
+    ${m.hits.map((x, i) =>
+      html`<${HitRow} key=${x.path.join(".")} table=${t} hit=${x} ql=${ql} hidden=${i >= MAX_SUBROWS} />`)}
   </tbody>`;
 }
 
 function TableIndex({ query }) {
   const ql = query.trim().toLowerCase();
   const groups = ALL_TABLES
-    .map((t) => ({ t, m: ql ? matchTable(t, ql) : { self: true, cols: [] } }))
-    .filter(({ m }) => !ql || m.self || m.cols.length);
+    .map((t) => ({ t, m: ql ? matchTable(t, ql) : { self: true, hits: [] } }))
+    .filter(({ m }) => !ql || m.self || m.hits.length);
 
   return html`
     <div class="tlist-wrap">
@@ -289,7 +347,8 @@ function TableIndex({ query }) {
           ? groups.map(({ t, m }) => html`<${TableGroup} key=${t.name} table=${t} ql=${ql} m=${m} />`)
           : html`<tbody><tr><td class="tables-empty" colSpan="2">
               Nothing matches “${query.trim()}”. Search covers table names, descriptions and
-              details, plus every column name, description, type and example.
+              details, plus the name, description, details, type, values and examples of every
+              column and nested field.
             </td></tr></tbody>`}
       </table>
     </div>`;
@@ -338,38 +397,34 @@ function splitConstraints(constraints) {
   };
 }
 
-function ColumnItem({ table: t, column: c, hl, isTarget }) {
-  const ref = useRef(null);
-  /* Keyed on becoming the target rather than on mounting, so a link followed
-     from the table you are already reading scrolls too. */
-  useEffect(() => {
-    if (isTarget) ref.current.scrollIntoView({ block: "center" });
-  }, [isTarget]);
-  const joins = joinsForColumn(t.name, c.name);
-  const { keys, rest: constraints } = splitConstraints(c.constraints);
+/* A name that is its own permalink. */
+function ItemName({ path, label, hl }) {
+  const href = hashOf(...path);
+  return html`<a class="col-name" href=${href} title=${"Link to " + path.join(".")}
+    onClick=${(e) => { e.preventDefault(); go(href); }}>
+    <${Marked} text=${path[path.length - 1]} ql=${hl} />
+    ${label && html`<span class="name-label">: ${label}</span>`}
+    <span class="anchor-mark">#</span>
+  </a>`;
+}
+
+/* A column, or a field nested in one, without the fields below it: `children`
+   is the line its name is on, and under that goes all that is known about it.
+   A field is a column that can carry less, so the lines it has no use for drop
+   out by themselves. Its type is on the line of its name, which keeps a long
+   list of fields short.
+
+   `rows` is what the profile's counts are a share of, and is absent when they
+   are not over rows. */
+function ItemRow({ item: c, isField, rows, hl, joins = [], rowRef, children }) {
+  const { rest: constraints } = splitConstraints(c.constraints);
   const p = c.profile;
-  return html`<div class=${"col-item" + (isTarget ? " is-target" : "")} ref=${ref} data-col=${c.name || ""}>
+  return html`<div class="col-row" ref=${rowRef}>
     <div class="col-main">
-      <div class="col-head">
-        ${c.name
-          ? html`<h3><a class="col-name" href=${"#" + t.name + "." + c.name}
-              title=${"Link to " + t.name + "." + c.name}
-              onClick=${(e) => { e.preventDefault(); go("#" + t.name + "." + c.name); }}>
-              <${Marked} text=${c.name} ql=${hl} />
-              ${c.label && html`<span class="name-label">: ${c.label}</span>`}
-              <span class="anchor-mark">#</span>
-            </a></h3>`
-          : html`<h3><span class="col-name">(unnamed)</span></h3>`}
-        ${keys.map((k) =>
-          k === "primary_key"
-            ? html`<span class="key">PK</span>`
-            : html`<span class="key fk">FK</span>`)}
-        ${c.display === "restricted" &&
-          html`<span class="key restricted" title="Restricted: excluded from user-facing output">restricted</span>`}
-        <${TodoFlag} source=${c.todo} />
-      </div>
+      <div class="col-head">${children}</div>
       ${c.description && html`<div class="col-desc"><${Prose} source=${c.description} hl=${hl} /></div>`}
-      ${c.type && html`<${MetaLine} label="type" items=${[c.type]} hl=${hl} />`}
+      ${c.details && html`<${DetailsBlock} source=${c.details} hl=${hl} />`}
+      ${c.type && !isField && html`<${MetaLine} label="type" items=${[c.type]} hl=${hl} />`}
       ${constraints.length > 0 &&
         html`<${MetaLine} label="constraints" hl=${hl}
           items=${constraints.map((k) => k.replace(/_/g, " "))} />`}
@@ -394,9 +449,89 @@ function ColumnItem({ table: t, column: c, hl, isTarget }) {
         </div>`}
     </div>
     <div class="col-side">
-      ${p && html`<${Histogram} profile=${p} rows=${t.rows} />`}
-      ${p && t.rows && html`<${MissingMeter} missing=${p.missing || 0} rows=${t.rows} />`}
+      ${p && html`<${Histogram} profile=${p} rows=${rows} />`}
+      ${p && rows && html`<${MissingMeter} missing=${p.missing || 0} rows=${rows} />`}
     </div>
+  </div>`;
+}
+
+/* Whether the page's link leads to `item`, and a ref that brings it into view
+   when it does. Keyed on the route rather than on mounting, so a link followed
+   from the table you are already reading scrolls too, even one followed twice. */
+function useLinkTarget(item, link) {
+  const ref = useRef(null);
+  const isTarget = link.trail[link.trail.length - 1] === item;
+  useEffect(() => {
+    if (isTarget) ref.current.scrollIntoView({ block: "center" });
+  }, [isTarget, link.route]);
+  return [ref, isTarget];
+}
+
+function ColumnItem({ table: t, column: c, hl, link }) {
+  const [ref, isTarget] = useLinkTarget(c, link);
+  const { keys } = splitConstraints(c.constraints);
+  const path = [t.name, c.name];
+  return html`<div class=${"col-item" + (isTarget ? " is-target" : "")} data-col=${c.name || ""}>
+    <${ItemRow} item=${c} rows=${t.rows} hl=${hl} rowRef=${ref}
+      joins=${joinsForColumn(t.name, c.name)}>
+      <h3>${c.name
+        ? html`<${ItemName} path=${path} label=${c.label} hl=${hl} />`
+        : html`<span class="col-name">(unnamed)</span>`}</h3>
+      ${keys.map((k) =>
+        k === "primary_key"
+          ? html`<span class="key">PK</span>`
+          : html`<span class="key fk">FK</span>`)}
+      ${c.display === "restricted" &&
+        html`<span class="key restricted" title="Restricted: excluded from user-facing output">restricted</span>`}
+      <${TodoFlag} source=${c.todo} />
+    <//>
+    <${Fields} of=${c} path=${path} rows=${t.rows} hl=${hl} link=${link}
+      all=${!hl || matchesFilter(c, hl)} />
+  </div>`;
+}
+
+function FieldItem({ field: f, path, rows, hl, link, all }) {
+  const [ref, isTarget] = useLinkTarget(f, link);
+  return html`<li class=${"field-item" + (isTarget ? " is-target" : "")}>
+    <${ItemRow} item=${f} isField rows=${rows} hl=${hl} rowRef=${ref}>
+      <${ItemName} path=${path} hl=${hl} />
+      ${f.type && html`<${MetaLine} items=${[f.type]} hl=${hl} />`}
+      <${TodoFlag} source=${f.todo} />
+    <//>
+    <${Fields} of=${f} path=${path} rows=${rows} hl=${hl} link=${link}
+      all=${all || matchesFilter(f, hl)} />
+  </li>`;
+}
+
+/* The fields of a struct, or of each struct in a list, as a branch of a tree
+   that can be folded away. A filter that matched nothing above this branch
+   (`all` is false) leaves only the fields that lead to a match, as it does with
+   the columns themselves. */
+function Fields({ of: item, path, rows, hl, link, all }) {
+  /* What the branch was folded under. A later link or filter leading into it
+     outweighs that, and is weighed while rendering so that the fields are
+     already laid out when the link's target scrolls into view. */
+  const [folded, setFolded] = useState(null);
+  const fields = item.fields || [];
+  if (!fields.length) return null;
+
+  const inLink = fields.some((f) => link.trail.includes(f));
+  const inFilter = !!hl && fields.some((f) => matchesWithin(f, hl));
+  const open = !folded || (inLink && folded.route !== link.route) || (inFilter && folded.hl !== hl);
+  const shown = all ? fields : fields.filter((f) => matchesWithin(f, hl));
+  const inList = String(item.type).startsWith("list(");
+
+  return html`<div class="fields">
+    <button type="button" class="fields-toggle" aria-expanded=${open}
+      onClick=${() => setFolded(open ? { route: link.route, hl } : null)}>
+      ${shown.length < fields.length && shown.length + " of "}${plural(fields.length, "field")}
+      ${inList && " in each element"}
+    </button>
+    <ul class="fields-list" hidden=${!open}>
+      ${shown.map((f) =>
+        html`<${FieldItem} key=${f.name} field=${f} path=${[...path, f.name]} hl=${hl} link=${link}
+          rows=${inList ? null : rows} all=${all} />`)}
+    </ul>
   </div>`;
 }
 
@@ -446,7 +581,7 @@ function TableNav({ current }) {
 
 /* Mounted per table (keyed by name in App), so filter and sort state start
    fresh on every navigation. */
-function TablePage({ table: t, targetCol }) {
+function TablePage({ table: t, route }) {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("original");
 
@@ -460,17 +595,11 @@ function TablePage({ table: t, targetCol }) {
      at the top — the column's own effect runs first and this would undo it. A
      link naming a column the table hasn't got scrolls nowhere, so that still
      starts at the top. */
-  const willJump = !!targetCol && cols.some((c) => c.name === targetCol);
+  const link = { route, trail: route.col ? resolvePath(cols, route.col) : [] };
   useEffect(() => {
-    if (!willJump) window.scrollTo(0, 0);
+    if (!link.trail.length) window.scrollTo(0, 0);
   }, []);
-  const shown = sortCols(cols, sort, t.rows).filter((c) => {
-    if (!ql) return true;
-    const text = [c.name, c.label, c.type, plain(c.description), (c.constraints || []).join(" "),
-                  (c.values || []).join(" "), (c.examples || []).join(" ")]
-      .filter(Boolean).join(" ").toLowerCase();
-    return text.includes(ql);
-  });
+  const shown = sortCols(cols, sort, t.rows).filter((c) => !ql || matchesWithin(c, ql));
 
   const substat = [(t.source && t.source.parquet) || null,
                    t.rows == null ? null : t.rows.toLocaleString() + " rows",
@@ -508,8 +637,7 @@ function TablePage({ table: t, targetCol }) {
     </div>
     <div class="tpage-list">
       ${shown.map((c) =>
-        html`<${ColumnItem} key=${c.name} table=${t} column=${c} hl=${ql}
-          isTarget=${!!targetCol && c.name === targetCol} />`)}
+        html`<${ColumnItem} key=${c.name} table=${t} column=${c} hl=${ql} link=${link} />`)}
     </div>
   </section>`;
 }
@@ -605,8 +733,7 @@ function App() {
     ${openTable &&
       html`<div id="table-view">
         <${TableNav} current=${openTable.name} />
-        <${TablePage} key=${openTable.name} table=${openTable}
-          targetCol=${route.col} />
+        <${TablePage} key=${openTable.name} table=${openTable} route=${route} />
       </div>`}
     ${glossOpen && html`<${GlossaryModal} onClose=${() => setGlossOpen(false)} />`}`;
 }

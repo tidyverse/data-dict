@@ -91,6 +91,8 @@ abbr.gterm:hover { text-decoration-color: var(--accent1); }
 
 @media (max-width: 720px) {
   .tlist td.csub-desc { display: none; }
+  /* the path to a nested field runs long, and must not push the sizes away */
+  .tlist td.csub { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 620px) {
   .tlist td, .tlist thead th { padding-left: 10px; padding-right: 10px; }
@@ -198,7 +200,10 @@ abbr.gterm:hover { text-decoration-color: var(--accent1); }
   background: var(--surface-1); color: var(--ink); font-size: var(--text-sm);
 }
 
-.col-item { padding: 11px 13px; border-bottom: 1px solid var(--line); display: flex; gap: 22px; align-items: flex-start; margin: 0 -13px; }
+/* Names and values can be long unbroken text, which would otherwise push the
+   page sideways on a phone. */
+.col-item { padding: 11px 13px; border-bottom: 1px solid var(--line); margin: 0 -13px; overflow-wrap: anywhere; }
+.col-row { display: flex; gap: 22px; align-items: flex-start; }
 .col-item:last-child { border-bottom: none; }
 /* The permalinked column: "you are here", lifted off the list. */
 .col-item.is-target {
@@ -241,12 +246,12 @@ abbr.gterm:hover { text-decoration-color: var(--accent1); }
 .modal-body { flex: 1; overflow-y: auto; padding: 4px 22px 22px; }
 .col-main { flex: 1 1 auto; min-width: 0; }
 /* wide enough for the 240px histogram plus the panel's padding on both sides */
-.col-side { flex: 0 0 auto; width: 262px; }
+.col-side { flex: 0 0 auto; width: 262px; max-width: 100%; }
 /* the missing meter, under the histogram and exactly as wide (240px, offset
    by the panel's own padding so the edges line up): the percentage on the
    left, and on the right the missing share in red, anchored left over a grey
    base — each taking half the width */
-.miss-meter { display: flex; align-items: center; gap: 8px; width: 240px; margin: 6px 10px 0; }
+.miss-meter { display: flex; align-items: center; gap: 8px; width: 240px; max-width: calc(100% - 20px); margin: 6px 10px 0; }
 .missbar { flex: 1 1 0; min-width: 0; height: 9px; background: var(--null-fill); border: 0.5px solid var(--null-edge); box-sizing: border-box; position: relative; overflow: hidden; }
 .missfill { position: absolute; top: -0.5px; left: -0.5px; bottom: -0.5px; min-width: 6px; border-radius: 999px 0 0 999px; background: var(--null-bar); box-sizing: border-box; }
 .missfill.full { right: -0.5px; min-width: 0; }
@@ -262,6 +267,10 @@ a.col-name:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; 
 a.col-name .anchor-mark { margin-left: 6px; font-weight: 400; color: var(--ink-soft); opacity: 0; }
 a.col-name:hover .anchor-mark, a.col-name:focus-visible .anchor-mark { opacity: 1; }
 .col-desc { color: var(--ink); font-size: var(--text-sm); margin-top: 4px; line-height: 1.5; }
+/* one disclosure among a column's many short lines, so it keeps to their size
+   and spacing; a wide table or code block inside it scrolls on its own */
+.col-main details.xdetails { margin: 5px 0 0; }
+.col-main .xdetails-body { margin-top: 4px; font-size: var(--text-sm); overflow-x: auto; }
 .col-meta code { font-family: var(--font-mono); background: var(--surface-1); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--ink); }
 /* a chip cut short for its length: click reveals the whole value, wrapped */
 button.val { font: inherit; }
@@ -292,6 +301,42 @@ button.val { font: inherit; }
 .joins-line .lbl { margin-right: 0; }
 .join-chip:hover { border-color: var(--link); color: var(--link); }
 .join-chip svg { width: 20px; height: 10px; display: block; color: var(--ink-soft); }
+/* ---- the fields nested in a column ----
+   A branch hangs from its toggle by a guide line, one step in for each level.
+   It runs the width of the card rather than of the column's text, so that
+   fields deep in a tree still have room for a profile beside them. */
+.fields { margin-top: 7px; }
+.fields-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0; border: none; background: none; cursor: pointer;
+  font: inherit; font-size: var(--text-sm); font-weight: 650; text-align: left; color: var(--ink-soft);
+}
+.fields-toggle::before { content: '\25B8'; }
+.fields-toggle[aria-expanded="true"]::before { content: '\25BE'; }
+.fields-toggle:hover { color: var(--ink); }
+.fields-toggle:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 3px; }
+.fields-list {
+  margin: 4px 0 0 5px; padding: 0 0 0 16px;
+  border-left: 1px solid var(--line);
+  list-style: none;
+}
+.field-item { padding: 7px 0; }
+.field-item .col-head > .col-meta { margin-top: 0; }
+/* the profile sits beside the text where both fit, which depends on how deep
+   the field is as much as on the window */
+.field-item > .col-row { flex-wrap: wrap; row-gap: 8px; }
+.field-item > .col-row > .col-main { flex: 1 1 280px; }
+.field-item > .col-row > .col-side:empty { display: none; }
+/* The permalinked field: the lift a permalinked column gets, kept inside the
+   guide line. */
+.field-item.is-target {
+  margin: 4px -11px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  box-shadow: 0 1px 2px var(--shadow-near), 0 8px 22px -8px var(--shadow-far);
+}
 /* a quiet panel behind the bars, so the histogram reads as one thing */
 .col-hist {
   margin-top: 2px;
@@ -299,7 +344,7 @@ button.val { font: inherit; }
   border-radius: 6px;
   background: var(--surface-1);
 }
-.hist-svg { display: block; }
+.hist-svg { display: block; max-width: 100%; }
 .hist-svg .hist-bar { fill: var(--hist-bar); transition: fill .08s ease; shape-rendering: crispEdges;}
 /* off-scale values (-Inf, Inf, NaN), split from the data by a divider */
 .hist-svg .hist-bar.special { fill: var(--ink-faint); }
@@ -377,7 +422,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
    right-hand side and sit under what they sat beside. Last, so it outranks the
    base rules above at the same specificity. */
 @media (max-width: 880px) {
-  .col-item { flex-wrap: wrap; row-gap: 10px; }
+  .col-row { flex-wrap: wrap; row-gap: 10px; }
   .col-main { flex: 1 1 100%; max-width: none; }
   .tpage-top { flex-wrap: wrap; row-gap: 14px; }
   .tpage-headmain { flex: 1 1 100%; }
