@@ -268,9 +268,12 @@ a.col-name .anchor-mark { margin-left: 6px; font-weight: 400; color: var(--ink-s
 a.col-name:hover .anchor-mark, a.col-name:focus-visible .anchor-mark { opacity: 1; }
 .col-desc { color: var(--ink); font-size: var(--text-sm); margin-top: 4px; line-height: 1.5; }
 /* one disclosure among a column's many short lines, so it keeps to their size
-   and spacing; a wide table or code block inside it scrolls on its own */
+   and spacing */
 .col-main details.xdetails { margin: 5px 0 0; }
-.col-main .xdetails-body { margin-top: 4px; font-size: var(--text-sm); overflow-x: auto; }
+.col-main .xdetails-body { margin-top: 4px; font-size: var(--text-sm); }
+/* a table or code block too wide for the column scrolls on its own, with its
+   words whole */
+.col-main .prose :is(table, pre) { display: block; overflow-x: auto; overflow-wrap: normal; }
 .col-meta code { font-family: var(--font-mono); background: var(--surface-1); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--ink); }
 /* a chip cut short for its length: click reveals the whole value, wrapped */
 button.val { font: inherit; }

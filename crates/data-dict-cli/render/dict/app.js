@@ -21,16 +21,22 @@ readDict();
    Every result links to one of these, so any row can be copied or shared. -- */
 
 function parseHash() {
-  const h = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const h = decodeHash(location.hash.replace(/^#/, ""));
   if (!h) return null;
   const i = h.indexOf(".");
   return i < 0 ? { table: h, col: null } : { table: h.slice(0, i), col: h.slice(i + 1) };
 }
 
-/* The hash of a table's column or field, from the names that lead to it. A name
-   can be any text at all, so each is percent-encoded. */
-function hashOf(...names) {
-  return "#" + names.map((name) => encodeURIComponent(name)).join(".");
+/* The hash as text. A link typed by hand may hold a `%` that encodes nothing,
+   which stands for itself. */
+function decodeHash(raw) {
+  return raw.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return encoded;
+    }
+  });
 }
 
 /* The items a dotted path leads through, ending at the one it names, or
@@ -55,7 +61,7 @@ function resolvePath(items, path) {
    columns and the fields nested in them. Recording `where` per hit lets each
    result show why it matched. */
 function includesText(s, ql) {
-  return !!s && String(s).toLowerCase().includes(ql);
+  return s != null && String(s).toLowerCase().includes(ql);
 }
 
 function includesProse(s, ql) {
@@ -90,10 +96,14 @@ function matchTable(t, ql) {
   return { self, hits };
 }
 
-/* The table page's filter reads a column's constraints too, which the index
-   has no way to show as the reason for a match. */
+/* Whether the table page's filter keeps a column or field, ignoring the fields
+   below it. Its short facts read as one line of text, so that a phrase can run
+   from one into the next: "id number" finds a number column named id. */
 function matchesFilter(c, ql) {
-  return !!matchItem(c, ql) || includesText((c.constraints || []).join(" "), ql);
+  const line = [c.name, c.label, c.type, plain(c.description), (c.constraints || []).join(" "),
+                (c.values || []).join(" "), (c.examples || []).join(" ")]
+    .filter(Boolean).join(" ");
+  return includesText(line, ql) || includesProse(c.details, ql);
 }
 
 function matchesWithin(c, ql) {
@@ -155,7 +165,7 @@ function JoinChip({ join }) {
   return html`<span class="join-chip"
     onMouseEnter=${(e) => showTip(joinTip(join.rels), e)}
     onMouseMove=${moveTip} onMouseLeave=${hideTip}
-    onClick=${() => { hideTip(); go("#" + join.other); }}>
+    onClick=${() => { hideTip(); go(hashOf(join.other)); }}>
     <${Icon} svg=${join.marker} />
     <span>${join.other}</span>
   </span>`;
@@ -289,7 +299,7 @@ function hitCount(hits) {
 
 function TableGroup({ table: t, ql, m }) {
   const [expanded, setExpanded] = useState(false);
-  const href = "#" + t.name;
+  const href = hashOf(t.name);
   /* Any row is clickable; the anchors inside it handle their own navigation. */
   const open = (e) => {
     if (e.target.closest("a, button")) return;
@@ -450,19 +460,22 @@ function ItemRow({ item: c, isField, rows, hl, joins = [], rowRef, children }) {
     </div>
     <div class="col-side">
       ${p && html`<${Histogram} profile=${p} rows=${rows} />`}
-      ${p && rows && html`<${MissingMeter} missing=${p.missing || 0} rows=${rows} />`}
+      ${p && rows > 0 && html`<${MissingMeter} missing=${p.missing || 0} rows=${rows} />`}
     </div>
   </div>`;
 }
 
 /* Whether the page's link leads to `item`, and a ref that brings it into view
-   when it does. Keyed on the route rather than on mounting, so a link followed
-   from the table you are already reading scrolls too, even one followed twice. */
+   when it is followed: also from the table you are already reading, and also a
+   second time. An item that comes back later, when a filter is cleared, stays
+   where it is, since scrolling then would pull the page from under the reader. */
 function useLinkTarget(item, link) {
   const ref = useRef(null);
   const isTarget = link.trail[link.trail.length - 1] === item;
   useEffect(() => {
-    if (isTarget) ref.current.scrollIntoView({ block: "center" });
+    if (isTarget && link.arrived.current !== link.route) {
+      ref.current.scrollIntoView({ block: "center" });
+    }
   }, [isTarget, link.route]);
   return [ref, isTarget];
 }
@@ -520,13 +533,13 @@ function Fields({ of: item, path, rows, hl, link, all }) {
   const open = !folded || (inLink && folded.route !== link.route) || (inFilter && folded.hl !== hl);
   const shown = all ? fields : fields.filter((f) => matchesWithin(f, hl));
   const inList = String(item.type).startsWith("list(");
+  const label = (shown.length < fields.length ? shown.length + " of " : "") +
+    plural(fields.length, "field") + (inList ? " in each element" : "");
 
   return html`<div class="fields">
     <button type="button" class="fields-toggle" aria-expanded=${open}
-      onClick=${() => setFolded(open ? { route: link.route, hl } : null)}>
-      ${shown.length < fields.length && shown.length + " of "}${plural(fields.length, "field")}
-      ${inList && " in each element"}
-    </button>
+      aria-label=${label + " of " + item.name}
+      onClick=${() => setFolded(open ? { route: link.route, hl } : null)}>${label}</button>
     <ul class="fields-list" hidden=${!open}>
       ${shown.map((f) =>
         html`<${FieldItem} key=${f.name} field=${f} path=${[...path, f.name]} hl=${hl} link=${link}
@@ -570,7 +583,7 @@ function TableNav({ current }) {
     ${shown.length
       ? html`<ul class="tnav-list">
           ${shown.map((n) => html`<li key=${n}>
-            <a class=${"tnav-item" + (n === current ? " on" : "")} href=${"#" + n}
+            <a class=${"tnav-item" + (n === current ? " on" : "")} href=${hashOf(n)}
               aria-current=${n === current ? "page" : null}
               onClick=${() => setOpen(false)}>${n}</a>
           </li>`)}
@@ -595,10 +608,14 @@ function TablePage({ table: t, route }) {
      at the top — the column's own effect runs first and this would undo it. A
      link naming a column the table hasn't got scrolls nowhere, so that still
      starts at the top. */
-  const link = { route, trail: route.col ? resolvePath(cols, route.col) : [] };
+  const arrived = useRef(null);
+  const link = { route, arrived, trail: route.col ? resolvePath(cols, route.col) : [] };
   useEffect(() => {
     if (!link.trail.length) window.scrollTo(0, 0);
   }, []);
+  useEffect(() => {
+    arrived.current = route;
+  }, [route]);
   const shown = sortCols(cols, sort, t.rows).filter((c) => !ql || matchesWithin(c, ql));
 
   const substat = [(t.source && t.source.parquet) || null,
