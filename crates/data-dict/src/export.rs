@@ -171,6 +171,19 @@ struct ExportColumn {
     profile: Option<ExportProfile>,
 }
 
+impl ExportColumn {
+    /// Restrict the profiles of the column and of every field below it. A
+    /// field can't carry `display`, so the column's covers them all.
+    fn restrict(&mut self) {
+        if let Some(profile) = &mut self.profile {
+            profile.restrict();
+        }
+        for field in &mut self.fields {
+            field.restrict();
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct ExportColumnRef {
     table: String,
@@ -433,9 +446,11 @@ enum JsonScalar {
     Null,
 }
 
-/// The profiles gathered for one table's readable source, keyed by the
-/// column's dotted path (`address.zip` for a struct field).
-type TableProfiles = HashMap<String, ExportProfile>;
+/// The profiles gathered for one table's readable source, keyed by the path to
+/// the column (`["address", "zip"]` for a struct field). The names stay apart
+/// because one can hold a dot itself: joined, a column named `address.zip`
+/// would share the field's key.
+type TableProfiles = HashMap<Vec<String>, ExportProfile>;
 
 /// Everything gathered from one table's readable source: its row count and
 /// the per-column profiles.
@@ -654,7 +669,7 @@ fn build_columns(
     dict: &DataDict,
     table: &Table,
     columns: &[Column],
-    prefix: &[&str],
+    prefix: &[String],
     defs: &HashMap<String, DefType>,
     profiles: &mut TableProfiles,
 ) -> Vec<ExportColumn> {
@@ -669,14 +684,14 @@ fn build_column(
     dict: &DataDict,
     table: &Table,
     col: &Column,
-    prefix: &[&str],
+    prefix: &[String],
     defs: &HashMap<String, DefType>,
     profiles: &mut TableProfiles,
 ) -> ExportColumn {
-    let path: Vec<&str> = prefix
+    let path: Vec<String> = prefix
         .iter()
-        .copied()
-        .chain([col.name.value.as_str()])
+        .cloned()
+        .chain([col.name.value.clone()])
         .collect();
 
     // Declared constraints plus the ones they imply (`primary_key` implies
@@ -717,16 +732,14 @@ fn build_column(
         .as_ref()
         .map(representation_labels)
         .unwrap_or_default();
-    let mut profile = profiles.remove(&path.join("."));
-    if let Some(profile) = &mut profile {
-        if col.display.as_deref() == Some("restricted") {
-            profile.restrict();
-        } else if !values.is_empty() {
-            profile.drop_samples();
-        }
+    let mut profile = profiles.remove(&path);
+    if let Some(profile) = &mut profile
+        && !values.is_empty()
+    {
+        profile.drop_samples();
     }
 
-    ExportColumn {
+    let mut column = ExportColumn {
         name: col.name.value.clone(),
         label: col.label.clone(),
         description: prose(&col.description),
@@ -770,7 +783,11 @@ fn build_column(
             .map(|a| build_assertion(a, table, defs))
             .collect(),
         profile,
+    };
+    if col.display.as_deref() == Some("restricted") {
+        column.restrict();
     }
+    column
 }
 
 fn build_definition(
@@ -1109,8 +1126,8 @@ fn scalar_json(scalar: &Scalar) -> JsonScalar {
 
 // --- data profiles ------------------------------------------------------
 
-/// Profile the declared columns of `table`'s parquet file, keyed by dotted
-/// path, along with the file's row count. Scalar top-level columns get the
+/// Profile the declared columns of `table`'s parquet file, along with the
+/// file's row count. Scalar top-level columns get the
 /// full single-pass profile; fields of `struct` (and `list(struct)`) columns
 /// are profiled per value through [`profile_paths`]; a list-typed column is
 /// profiled as the list column itself — its missing count (null containers) —
@@ -1147,7 +1164,7 @@ fn profile_table(
         let profiled = profile(parquet_path, Some(&scalars), MAX_HISTOGRAM_BINS)?;
         for column in profiled.columns {
             if let Some(profile) = profile_json(&column) {
-                out.insert(column.name.clone(), profile);
+                out.insert(vec![column.name.clone()], profile);
             }
         }
     }
@@ -1158,7 +1175,7 @@ fn profile_table(
                 .zip(profile_paths(parquet_path, &nested, MAX_HISTOGRAM_BINS)?)
         {
             if let Some(profile) = profiled.as_ref().and_then(profile_json) {
-                out.insert(path.join("."), profile);
+                out.insert(path.clone(), profile);
             }
         }
     }
@@ -1176,7 +1193,7 @@ fn profile_table(
         let stats = data_dict_parquet::column_stats(parquet_path, &requests, 0)?;
         for (name, stat) in containers.into_iter().zip(stats) {
             out.insert(
-                name,
+                vec![name],
                 ExportProfile::Minimal {
                     missing: stat.null_count,
                 },

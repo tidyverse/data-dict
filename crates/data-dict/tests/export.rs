@@ -15,6 +15,7 @@ use parquet::data_type::{ByteArray, ByteArrayType, DoubleType, Int64Type};
 use parquet::file::properties::WriterProperties;
 use parquet::file::writer::SerializedFileWriter;
 use parquet::schema::parser::parse_message_type;
+use serde_json::json;
 
 /// A dictionary exercising every resolved element: dictionary metadata and
 /// version, descriptive keys at each level, implied constraints, foreign-key
@@ -528,6 +529,188 @@ fn export_data_profiles_struct_fields_and_list_containers() {
     assert_eq!(columns[2]["profile"]["missing"], 1);
     assert!(columns[2]["profile"]["distinct"].is_null());
     assert!(columns[2]["profile"]["histogram"].is_null());
+}
+
+/// Write a parquet file with one struct column holding a list of structs,
+/// `keeper: struct{visits: list(struct{age, badge})}`: row 1 has two visits,
+/// `{4, K-17}` and `{6, K-20}`, and row 2 has one, `{6, null}`.
+fn write_visits_parquet(path: &Path) {
+    let message = indoc! {"
+        message schema {
+            OPTIONAL GROUP keeper {
+                OPTIONAL GROUP visits (LIST) {
+                    REPEATED GROUP list {
+                        OPTIONAL GROUP element {
+                            REQUIRED INT64 age;
+                            OPTIONAL BYTE_ARRAY badge (UTF8);
+                        }
+                    }
+                }
+            }
+        }
+    "};
+    let schema = Arc::new(parse_message_type(message).unwrap());
+    let props = Arc::new(WriterProperties::builder().build());
+    let file = File::create(path).unwrap();
+    let mut writer = SerializedFileWriter::new(file, schema, props).unwrap();
+    let mut rg = writer.next_row_group().unwrap();
+
+    let mut col = rg.next_column().unwrap().unwrap();
+    col.typed::<Int64Type>()
+        .write_batch(&[4, 6, 6], Some(&[4, 4, 4]), Some(&[0, 1, 0]))
+        .unwrap();
+    col.close().unwrap();
+
+    let mut col = rg.next_column().unwrap().unwrap();
+    col.typed::<ByteArrayType>()
+        .write_batch(
+            &[ByteArray::from("K-17"), ByteArray::from("K-20")],
+            Some(&[5, 5, 4]),
+            Some(&[0, 1, 0]),
+        )
+        .unwrap();
+    col.close().unwrap();
+
+    rg.close().unwrap();
+    writer.close().unwrap();
+}
+
+/// A field can't carry `display` itself, so it takes its restriction from the
+/// column that holds it, however deep it sits. The unrestricted run shows that
+/// there are values to withhold.
+#[test]
+fn export_data_restricts_profiles_of_a_restricted_columns_fields() {
+    let dir = temp_dir();
+    write_visits_parquet(&dir.join("data.parquet"));
+    let yaml = indoc! {"
+        tables:
+          - name: animals
+            source:
+              parquet: data.parquet
+            columns:
+              - name: keeper
+                type: struct
+                display: restricted
+                fields:
+                  - name: visits
+                    type: list(struct)
+                    fields:
+                      - name: age
+                        type: number(quantity)
+                        units: years
+                        range: [0, 100]
+                      - name: badge
+                        type: string
+                        examples: [K-00]
+    "};
+    let fields = |yaml: &str| {
+        let (problems, export) = export_data(&write_dict(&dir, yaml));
+        assert_eq!(problems.status(), Status::Ok);
+        let json = serde_json::to_value(export.unwrap()).unwrap();
+        json["tables"][0]["columns"][0]["fields"][0]["fields"].clone()
+    };
+
+    let shown = fields(&yaml.replace("        display: restricted\n", ""));
+    assert!(!shown[0]["profile"]["histogram"].is_null(), "{shown}");
+    assert!(shown[1].to_string().contains("K-17"), "{shown}");
+
+    let withheld = fields(yaml);
+    let counts =
+        |missing| json!({ "distinct": { "count": 2, "approximate": false }, "missing": missing });
+    assert_eq!(withheld[0]["profile"], counts(0));
+    assert_eq!(withheld[1]["profile"], counts(1));
+    assert_eq!(withheld[1]["examples"], json!(["K-00"]));
+}
+
+/// Write a parquet file with a string column named `person.ssn` holding
+/// `column` and, when `field` is given, a struct column `person` whose `ssn`
+/// field holds that.
+fn write_dotted_parquet(path: &Path, column: &str, field: Option<&str>) {
+    use arrow_array::{ArrayRef, RecordBatch, StringArray, StructArray};
+    use arrow_schema::{DataType, Field};
+    use parquet::arrow::ArrowWriter;
+
+    let strings = |value: &str| Arc::new(StringArray::from(vec![value])) as ArrayRef;
+    let mut columns = vec![("person.ssn", strings(column))];
+    if let Some(field) = field {
+        let ssn = Arc::new(Field::new("ssn", DataType::Utf8, true));
+        let person = StructArray::from(vec![(ssn, strings(field))]);
+        columns.push(("person", Arc::new(person)));
+    }
+    let batch = RecordBatch::try_from_iter(columns).unwrap();
+    let mut writer =
+        ArrowWriter::try_new(File::create(path).unwrap(), batch.schema(), None).unwrap();
+    writer.write(&batch).unwrap();
+    writer.close().unwrap();
+}
+
+/// The exported columns of a one-table dictionary over `data.parquet`.
+fn exported_columns(dir: &Path, columns: &str) -> serde_json::Value {
+    let yaml = format!(
+        "tables:\n  - name: people\n    source:\n      parquet: data.parquet\n    columns:\n{}",
+        columns
+            .lines()
+            .map(|line| format!("      {line}\n"))
+            .collect::<String>()
+    );
+    let (problems, export) = export_data(&write_dict(dir, &yaml));
+    assert_eq!(problems.status(), Status::Ok);
+    let json = serde_json::to_value(export.unwrap()).unwrap();
+    json["tables"][0]["columns"].clone()
+}
+
+/// A column named `person.ssn` and the `ssn` field of a `person` struct read
+/// the same when dotted, but each keeps to its own profile, so a restricted
+/// field's values can't surface under the column.
+#[test]
+fn export_data_keeps_a_restricted_field_out_of_a_dotted_column() {
+    let dir = temp_dir();
+    write_dotted_parquet(&dir.join("data.parquet"), "open", Some("secret"));
+    let columns = exported_columns(
+        &dir,
+        indoc! {"
+            - name: person.ssn
+              type: string
+              examples: [fake]
+            - name: person
+              type: struct
+              display: restricted
+              fields:
+                - name: ssn
+                  type: string
+                  examples: [fake]
+        "},
+    );
+    assert_eq!(columns[0]["profile"]["sample_values"], json!(["open"]));
+    let ssn = &columns[1]["fields"][0];
+    assert_eq!(ssn["profile"]["distinct"]["count"], 1);
+    assert!(!columns.to_string().contains("secret"), "{columns}");
+}
+
+/// The other way round: the data lacks the struct, so its field goes without a
+/// profile rather than take the restricted column's.
+#[test]
+fn export_data_keeps_a_restricted_dotted_column_out_of_a_field() {
+    let dir = temp_dir();
+    write_dotted_parquet(&dir.join("data.parquet"), "secret", None);
+    let columns = exported_columns(
+        &dir,
+        indoc! {"
+            - name: person
+              type: struct
+              fields:
+                - name: ssn
+                  type: string
+                  examples: [fake]
+            - name: person.ssn
+              type: string
+              display: restricted
+              examples: [fake]
+        "},
+    );
+    assert!(columns[0]["fields"][0]["profile"].is_null(), "{columns}");
+    assert_eq!(columns[1]["profile"]["distinct"]["count"], 1);
+    assert!(!columns.to_string().contains("secret"), "{columns}");
 }
 
 /// A table without a `source` is reported as a warning and exported without

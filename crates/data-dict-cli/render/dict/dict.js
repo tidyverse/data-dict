@@ -12,6 +12,12 @@ const esc = (s) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
   );
 
+/* The hash that opens a table, or a column or field of it, from the names that
+   lead there. A name can be any text at all, so each is percent-encoded. */
+function hashOf(...names) {
+  return "#" + names.map((name) => encodeURIComponent(name)).join(".");
+}
+
 /* Text with the query occurrence wrapped in <mark>, as a DOM node. The prose
    annotator below builds real DOM; the vnode twin for component use is
    `Marked` in column.js. */

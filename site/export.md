@@ -234,7 +234,7 @@ String, boolean, and enum columns summarize by value:
 
 A `list` column reports only its containers — `{ "missing": 4 }`, the null-list count — never its elements.
 
-A `display: restricted` column's profile carries **counts only** — `missing` and `distinct` — never a value the data held: `sample_values`, `common_values`, `range`, and `histogram` are always omitted, so consumers can safely embed the export in user-facing output. (The column's declared `examples` and `range` still appear; the spec requires those to be plausible fakes, written by the author rather than read from the data.)
+A `display: restricted` column's profile carries **counts only** — `missing` and `distinct` — never a value the data held: `sample_values`, `common_values`, `range`, and `histogram` are always omitted, so consumers can safely embed the export in user-facing output. The same holds for every field nested in a restricted column, at any depth, since a field can't carry `display` of its own. (The column's declared `examples` and `range` still appear; the spec requires those to be plausible fakes, written by the author rather than read from the data.)
 
 Each histogram bin's `closed` says which of its boundary values it includes: every bin is `"right"` (`(min, max]`) except the first, which is `"both"` (`[min, max]`) so the column minimum has a home; bins are otherwise contiguous.
 

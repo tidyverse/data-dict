@@ -484,6 +484,52 @@ fn render_carries_todos_into_the_page() {
     }
 }
 
+/// Nested fields ride into the page at every depth, each with its own details,
+/// and a name that is no identifier arrives as written.
+#[test]
+fn render_carries_nested_fields_into_the_page() {
+    let dir = temp_dir("render-fields");
+    std::fs::write(
+        dir.join("data-dict.yaml"),
+        indoc::indoc! {"
+            $version: \"0.1.0\"
+            $learn_more: http://data-dict.tidyverse.org/
+            tables:
+              - name: pups
+                columns:
+                  - name: checkups
+                    type: list(struct)
+                    details: Kept by the vet.
+                    fields:
+                      - name: vitals
+                        type: struct
+                        fields:
+                          - name: <YYYY-MM>
+                            type: number(quantity)
+                            units: kg
+                            range: [0, 10]
+                            details: Weighed *dry*.
+        "},
+    )
+    .unwrap();
+
+    let output = run_in(&dir, &["render-spec"]);
+    assert!(output.status.success());
+
+    let html = std::fs::read_to_string(dir.join("data-dict.html")).unwrap();
+    let (_, rest) = html
+        .split_once(r#"<script type="application/json" id="dict">"#)
+        .unwrap();
+    let (dict, _) = rest.split_once("</script>").unwrap();
+    let dict: serde_json::Value = serde_json::from_str(dict).unwrap();
+    let checkups = &dict["tables"][0]["columns"][0];
+    assert_eq!(checkups["details"], "<p>Kept by the vet.</p>");
+    let month = &checkups["fields"][0]["fields"][0];
+    assert_eq!(month["name"], "<YYYY-MM>");
+    assert_eq!(month["units"], "kg");
+    assert_eq!(month["details"], "<p>Weighed <em>dry</em>.</p>");
+}
+
 /// `-o` writes the page somewhere else.
 #[test]
 fn render_output_flag_overrides_the_path() {

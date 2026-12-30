@@ -29,6 +29,10 @@ function Marked({ text, ql, cls }) {
   return html`<span class=${cls}>${s.slice(0, i)}<mark>${s.slice(i, i + ql.length)}</mark>${s.slice(i + ql.length)}</span>`;
 }
 
+function plural(n, noun) {
+  return n.toLocaleString() + " " + noun + (n === 1 ? "" : "s");
+}
+
 /* "name: label" — the name keeps the mono face of its children; the label is
    plain body text beside it. */
 function NameLabel({ label, children }) {
@@ -185,7 +189,7 @@ function Histogram({ profile: p, rows }) {
   const max = Math.max(1, ...bars.map((b) => b.count));
 
   return html`<div class="col-hist">
-    <svg width=${W} height=${H} class="hist-svg">
+    <svg width=${W} height=${H} viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none" class="hist-svg">
       ${bars.map((b, i) => {
         const bh = b.count > 0 ? Math.max(1.5, (b.count / max) * (H - 2)) : 0;
         const x = i * (bw + gap);

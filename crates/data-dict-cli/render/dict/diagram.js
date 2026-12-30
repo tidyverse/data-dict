@@ -99,7 +99,7 @@ for (const table of dict.tables) {
     // The name and its chevron open the table's page. `draggable` is off for the
     // same reason the column names' is: the heading is how a table is dragged, and
     // a link would drag itself instead.
-    `<h2><a class="tlink" draggable="false" href="#${esc(table.name)}">` +
+    `<h2><a class="tlink" draggable="false" href="${esc(hashOf(table.name))}">` +
     `<span class="tn">${esc(table.name)}</span>` +
     `<span class="go" aria-hidden="true">` +
     `<svg viewBox="0 0 16 16"><path d="M12.15,8c0,.19-.04.36-.11.53s-.19.32-.35.47l-5.77,5.66c-.23.23-.52.34-.86.34-.22,0-.42-.05-.61-.16s-.34-.26-.45-.44-.16-.39-.16-.61c0-.34.13-.64.39-.9l5.04-4.89L4.24,3.12c-.26-.26-.39-.56-.39-.89,0-.22.05-.43.16-.62s.26-.33.45-.44.39-.16.61-.16c.34,0,.62.11.86.34l5.77,5.66c.16.15.27.31.34.47s.11.34.11.53Z"/></svg></span></a>` +
@@ -132,7 +132,7 @@ for (const table of dict.tables) {
     // new tab or copied; `draggable` is off because dragging a row is how the
     // board is panned, and a link would drag itself instead.
     row.innerHTML =
-      `<a class="name" draggable="false" href="#${esc(`${table.name}.${column.name}`)}">` +
+      `<a class="name" draggable="false" href="${esc(hashOf(table.name, column.name))}">` +
       `${esc(column.name)}</a>` +
       `<span class="type">${esc(column.type ?? "")}</span>` +
       `<span class="keys">${keys}</span>`;
