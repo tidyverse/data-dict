@@ -244,7 +244,7 @@ fn profile_path(
         .then(|| footer_range(ctx.parquet(), leaf, target.repr))
         .flatten();
     let bins = bin_count(ctx.rows(), max_bins);
-    let mut accumulator = Accumulator::new(&target, range, bins);
+    let mut accumulator = Accumulator::new(&target, range, bins, max_bins);
     scan_path(&ctx, leaf, &field_path[1..], &mut accumulator)?;
 
     if accumulator.unprofilable {
@@ -265,6 +265,7 @@ fn profile_path(
             &accumulator.max,
             integral(&target.kind),
             bins,
+            max_bins,
         )
     {
         let mut binner = BinOnly { bins: spanned };
@@ -411,7 +412,7 @@ fn profile_column(
         .then(|| footer_range(ctx.parquet(), leaf, target.repr))
         .flatten();
     let bins = bin_count(ctx.rows(), max_bins);
-    let mut accumulator = Accumulator::new(target, range, bins);
+    let mut accumulator = Accumulator::new(target, range, bins, max_bins);
     scan(&ctx, leaf, &mut accumulator)?;
 
     if accumulator.unprofilable {
@@ -440,6 +441,7 @@ fn profile_column(
             &accumulator.max,
             integral(&target.kind),
             bins,
+            max_bins,
         )
     {
         let mut binner = BinOnly { bins: spanned };
@@ -520,7 +522,7 @@ struct Accumulator {
 }
 
 impl Accumulator {
-    fn new(target: &Target, range: Option<(f64, f64)>, bins: usize) -> Self {
+    fn new(target: &Target, range: Option<(f64, f64)>, bins: usize, max_bins: usize) -> Self {
         Accumulator {
             ordered: target.kind.is_ordered(),
             continuous: target.kind.is_continuous(),
@@ -531,7 +533,9 @@ impl Accumulator {
             counts: SpaceSaving::new(TRACKED_VALUES),
             distinct: HyperLogLog::new(),
             sample: BottomK::new(SAMPLED_VALUES),
-            bins: range.map(|(low, high)| BinCounts::new(low, high, integral(&target.kind), bins)),
+            bins: range.map(|(low, high)| {
+                BinCounts::new(low, high, integral(&target.kind), bins, max_bins)
+            }),
             unprofilable: false,
         }
     }
@@ -637,8 +641,8 @@ fn integral(kind: &ValueKind) -> bool {
     kind.is_binnable() && !kind.is_continuous()
 }
 
-/// Counts falling in each of up to `bins` equal-width bins spanning the
-/// observed range (see [`bin_count`]).
+/// Counts falling in equal-width bins spanning the observed range (see
+/// [`bin_count`]).
 struct BinCounts {
     low: f64,
     width: f64,
@@ -648,19 +652,29 @@ struct BinCounts {
 impl BinCounts {
     /// `integral` means the values are whole numbers (everything but floats:
     /// ints, and the temporal kinds' raw days/millis/…), so the bins get a
-    /// whole-number width too — fewer than `bins` of them when the range is
-    /// narrow — keeping every edge on a representable value.
-    fn new(low: f64, high: f64, integral: bool, bins: usize) -> Self {
+    /// whole-number width too. Starting one unit below the minimum keeps each
+    /// integer in exactly one right-closed bin.
+    fn new(low: f64, high: f64, integral: bool, bins: usize, max_bins: usize) -> Self {
         // A single value spans no range, so it gets one zero-width bin of its
         // own rather than `bins` empty ones around it.
         let span = high - low;
-        let (bins, width) = if span <= 0.0 {
-            (1, 0.0)
+        let (low, bins, width) = if span <= 0.0 {
+            (low, 1, 0.0)
         } else if integral {
+            // Integer ranges include both extremes. When every integer fits
+            // under the caller's cap, give each one its own bin; otherwise
+            // keep the row-count-based bin target. Shift the first edge down
+            // by one to preserve the existing (lower, upper] convention.
+            let span = span + 1.0;
+            let bins = if span <= max_bins.max(5) as f64 {
+                span as usize
+            } else {
+                bins
+            };
             let width = (span / bins as f64).ceil().max(1.0);
-            ((span / width).ceil() as usize, width)
+            (low - 1.0, (span / width).ceil() as usize, width)
         } else {
-            (bins, span / bins as f64)
+            (low, bins, span / bins as f64)
         };
         BinCounts {
             low,
@@ -678,10 +692,12 @@ impl BinCounts {
         max: &Option<Value>,
         integral: bool,
         bins: usize,
+        max_bins: usize,
     ) -> Option<BinCounts> {
         let low = min.as_ref()?.as_f64()?;
         let high = max.as_ref()?.as_f64()?;
-        (low.is_finite() && high.is_finite()).then(|| BinCounts::new(low, high, integral, bins))
+        (low.is_finite() && high.is_finite())
+            .then(|| BinCounts::new(low, high, integral, bins, max_bins))
     }
 
     fn add(&mut self, value: f64, count: usize) {
@@ -942,20 +958,42 @@ mod tests {
 
     #[test]
     fn integral_bins_have_whole_widths() {
-        // A narrow integer range takes one bin per unit, not twenty slivers.
-        let bins = BinCounts::new(0.0, 9.0, true, 20);
-        assert_eq!((bins.counts.len(), bins.width), (9, 1.0));
+        // A narrow integer range gets one bin per integer value.
+        let bins = BinCounts::new(0.0, 9.0, true, 20, 20);
+        assert_eq!((bins.counts.len(), bins.width, bins.low), (10, 1.0, -1.0));
         // A wide one rounds the width up to the next whole number.
-        let bins = BinCounts::new(3250.0, 6300.0, true, 20);
+        let bins = BinCounts::new(3250.0, 6300.0, true, 20, 20);
         assert_eq!((bins.counts.len(), bins.width), (20, 153.0));
+        assert_eq!(bins.low, 3249.0);
         // The same range binned as floats keeps the exact fractional width.
-        let bins = BinCounts::new(0.0, 9.0, false, 20);
+        let bins = BinCounts::new(0.0, 9.0, false, 20, 20);
         assert_eq!((bins.counts.len(), bins.width), (20, 0.45));
     }
 
     #[test]
+    fn integral_bins_put_adjacent_values_in_separate_bins() {
+        let mut bins = BinCounts::new(1.0, 4.0, true, 20, 20);
+        for value in 1..=4 {
+            bins.add(f64::from(value), 100);
+        }
+
+        let histogram = bins.finish(NotFinite::default());
+        assert_eq!(histogram.bins.len(), 4);
+        assert_eq!(
+            histogram.bins.iter().map(|bin| bin.count).collect::<Vec<_>>(),
+            [100, 100, 100, 100]
+        );
+    }
+
+    #[test]
+    fn integral_ranges_under_the_cap_get_one_bin_per_value() {
+        let bins = BinCounts::new(1.0, 6.0, true, 5, 20);
+        assert_eq!((bins.counts.len(), bins.width, bins.low), (6, 1.0, 0.0));
+    }
+
+    #[test]
     fn bins_are_half_open_except_the_first() {
-        let mut bins = BinCounts::new(0.0, 20.0, false, 20);
+        let mut bins = BinCounts::new(0.0, 20.0, false, 20, 20);
         bins.add(0.0, 1); // the minimum belongs to the first bin
         bins.add(1.0, 1); // as does its upper bound
         bins.add(1.5, 1); // above it, so the second
@@ -984,7 +1022,7 @@ mod tests {
 
     #[test]
     fn a_single_value_gets_one_bin() {
-        let mut bins = BinCounts::new(7.0, 7.0, false, 20);
+        let mut bins = BinCounts::new(7.0, 7.0, false, 20, 20);
         bins.add(7.0, 3);
         let histogram = bins.finish(NotFinite::default());
         assert_eq!(histogram.bins.len(), 1);
