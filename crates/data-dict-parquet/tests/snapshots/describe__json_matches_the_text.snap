@@ -94,28 +94,28 @@ expression: "sanitize(&json, &path)"
       "histogram": {
         "bins": [
           {
-            "lower": 3250,
+            "lower": 3249,
             "upper": 3860,
             "count": 6
           },
           {
             "lower": 3860,
-            "upper": 4470,
+            "upper": 4471,
             "count": 0
           },
           {
-            "lower": 4470,
-            "upper": 5080,
+            "lower": 4471,
+            "upper": 5082,
             "count": 2
           },
           {
-            "lower": 5080,
-            "upper": 5690,
+            "lower": 5082,
+            "upper": 5693,
             "count": 0
           },
           {
-            "lower": 5690,
-            "upper": 6300,
+            "lower": 5693,
+            "upper": 6304,
             "count": 1
           }
         ],

@@ -19,9 +19,14 @@ expression: "sanitize(&json, &path)"
       "histogram": {
         "bins": [
           {
+            "lower": 0,
+            "upper": 1,
+            "count": 1
+          },
+          {
             "lower": 1,
             "upper": 2,
-            "count": 2
+            "count": 1
           },
           {
             "lower": 2,
@@ -113,28 +118,28 @@ expression: "sanitize(&json, &path)"
       "histogram": {
         "bins": [
           {
-            "lower": "2020-01-01",
-            "upper": "2020-10-20",
+            "lower": "2019-12-31",
+            "upper": "2020-10-19",
             "count": 2
           },
           {
-            "lower": "2020-10-20",
-            "upper": "2021-08-09",
+            "lower": "2020-10-19",
+            "upper": "2021-08-08",
             "count": 1
           },
           {
-            "lower": "2021-08-09",
-            "upper": "2022-05-29",
+            "lower": "2021-08-08",
+            "upper": "2022-05-28",
             "count": 1
           },
           {
-            "lower": "2022-05-29",
-            "upper": "2023-03-18",
+            "lower": "2022-05-28",
+            "upper": "2023-03-17",
             "count": 0
           },
           {
-            "lower": "2023-03-18",
-            "upper": "2024-01-05",
+            "lower": "2023-03-17",
+            "upper": "2024-01-04",
             "count": 2
           }
         ],
@@ -160,7 +165,7 @@ expression: "sanitize(&json, &path)"
       "histogram": {
         "bins": [
           {
-            "lower": "2020-01-01",
+            "lower": "2019-12-31",
             "upper": "2020-10-19",
             "count": 4
           },
@@ -252,28 +257,28 @@ expression: "sanitize(&json, &path)"
       "histogram": {
         "bins": [
           {
-            "lower": "09:30:00",
+            "lower": "09:29:59.999",
             "upper": "11:00:00",
             "count": 2
           },
           {
             "lower": "11:00:00",
-            "upper": "12:30:00",
+            "upper": "12:30:00.001",
             "count": 2
           },
           {
-            "lower": "12:30:00",
-            "upper": "14:00:00",
+            "lower": "12:30:00.001",
+            "upper": "14:00:00.002",
             "count": 0
           },
           {
-            "lower": "14:00:00",
-            "upper": "15:30:00",
+            "lower": "14:00:00.002",
+            "upper": "15:30:00.003",
             "count": 0
           },
           {
-            "lower": "15:30:00",
-            "upper": "17:00:00",
+            "lower": "15:30:00.003",
+            "upper": "17:00:00.004",
             "count": 2
           }
         ],

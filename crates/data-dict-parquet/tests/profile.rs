@@ -49,13 +49,28 @@ fn numbers_are_profiled() {
     );
 
     let histogram = profile.histogram.expect("numbers are binnable");
-    // Integer values get whole-width bins: a 1..3 range is two of them, the
-    // closed first bin [1, 2] and (2, 3].
-    assert_eq!(histogram.bins.len(), 2);
+    // Integer values get whole-width bins, with each value in its own bin.
+    assert_eq!(histogram.bins.len(), 3);
     assert_eq!(histogram.not_finite.nan_count, 0);
     assert_eq!(histogram.bins.iter().map(|bin| bin.count).sum::<usize>(), 6);
-    assert_eq!(histogram.bins[0].count, 3);
-    assert_eq!(histogram.bins[1].count, 3);
+    assert_eq!(histogram.bins[0].count, 1);
+    assert_eq!(histogram.bins[1].count, 2);
+    assert_eq!(histogram.bins[2].count, 3);
+}
+
+#[test]
+fn narrow_integer_ranges_put_each_value_in_its_own_bin() {
+    let values: Vec<i64> = (1..=4)
+        .flat_map(|value| std::iter::repeat_n(value, 100))
+        .collect();
+    let path = Fixture::column("REQUIRED INT64 down", Values::int64(values)).write();
+    let histogram = one(&path).histogram.unwrap();
+
+    assert_eq!(histogram.bins.len(), 4);
+    assert_eq!(
+        histogram.bins.iter().map(|bin| bin.count).collect::<Vec<_>>(),
+        [100, 100, 100, 100]
+    );
 }
 
 #[test]
@@ -217,9 +232,9 @@ fn a_missing_footer_range_is_recovered_by_a_second_pass() {
         histogram.bins.iter().map(|bin| bin.count).sum::<usize>(),
         100
     );
-    assert_eq!(histogram.bins[0].lower, 1.0);
-    // The whole-number width (⌈99/6⌉ = 17) overshoots the maximum a little.
-    assert_eq!(histogram.bins[5].upper, 103.0);
+    assert_eq!(histogram.bins[0].lower, 0.0);
+    // The whole-number width (⌈100/6⌉ = 17) overshoots the maximum a little.
+    assert_eq!(histogram.bins[5].upper, 102.0);
 }
 
 /// Past the tracking cap the counts stop being exact, but a value that only
